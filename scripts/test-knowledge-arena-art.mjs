@@ -4,7 +4,7 @@ import {TAUNT_PROPS,tauntPropUrl} from '../knowledge-arena/taunt-props.mjs';
 import {streakLevel} from '../knowledge-arena/victory-effects.mjs';
 import {TauntEffects} from '../knowledge-arena/taunt-effects.mjs';
 const root='knowledge-arena/';
-for(const filename of ['index.html','app.mjs','core.mjs','game.css']){
+for(const filename of ['index.html','app.mjs','core.mjs','game.css','result-summary.mjs']){
  const source=readFileSync(root+filename,'utf8');
  // No browser/OS pictographs. Ordinary arrows and typographic checkmarks are not emojis.
  assert.doesNotMatch(source,/[\u{1F300}-\u{1FAFF}\u231B\u2694\u26A1\u265F\uFE0F]/u,filename+' contains emoji');

@@ -1,4 +1,4 @@
-import {AvatarMotion,screenAnchor,THROW_RELEASE_MS,FLY_HIT_MS} from './avatar-motion.mjs?v=080';
+import {AvatarMotion,screenAnchor,THROW_RELEASE_MS,FLY_HIT_MS} from './avatar-motion.mjs?v=100';
 import {getSkin} from './skins.mjs?v=070';
 import {tauntProp,tauntPropUrl} from './taunt-props.mjs?v=090';
 

@@ -3,7 +3,7 @@ import {SKINS} from '../knowledge-arena/skins.mjs';
 import {AVATAR_RIGS,MOTIONS,ART_WIDTH,ART_HEIGHT,mirroredForSide,sampleMesh,THROW_RELEASE_MS,FLY_HIT_MS,DROP_HIT_MS} from '../knowledge-arena/avatar-motion.mjs';
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 assert.deepEqual(Object.keys(AVATAR_RIGS).sort(),SKINS.map(s=>s.id).sort());
-assert.equal(Object.keys(MOTIONS).length,12);
+assert.equal(Object.keys(MOTIONS).length,13);
 for(const skin of SKINS){
   const {id}=skin,r=AVATAR_RIGS[id];
   assert.ok(r.hand.x>=0&&r.hand.x<=ART_WIDTH&&r.hand.y>=0&&r.hand.y<=ART_HEIGHT);
@@ -29,4 +29,4 @@ for(const skin of SKINS){
   assert.ok(impact.head.y>guard.head.y+7,id+' no duck after pot contact');
   assert.ok(FLY_HIT_MS<3000&&DROP_HIT_MS<3000);
 }
-console.log('PASS: eight costume-specific rigs, 12 keyed movements, real shoulder/wrist separation, guarded pot impact, geometry bounds, mirrored release, and complete recovery');
+console.log('PASS: eight costume-specific rigs, 13 keyed movements, real shoulder/wrist separation, guarded pot impact, geometry bounds, mirrored release, and complete recovery');

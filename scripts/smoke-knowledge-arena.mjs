@@ -5,6 +5,7 @@ import {tmpdir} from 'node:os';
 import {resolve,join,extname,sep} from 'node:path';
 import {createServer} from 'node:http';
 import {setTimeout as delay} from 'node:timers/promises';
+import {createMatch,submitAnswer,advance,ROUND_COUNT} from '../knowledge-arena/core.mjs';
 import {QUESTIONS as TEST_BANK} from '../knowledge-arena/questions.mjs';
 
 const root=resolve(import.meta.dirname,'..');
@@ -130,7 +131,7 @@ async function exercise(expectCorrect){
 async function exerciseScenes(){
   const el=id=>document.getElementById(id);
   const expect=(value,msg)=>{if(!value)throw Error(msg);};
-  const {ReactionDirector,reactionPlan}=await import('./reactions.mjs?v=080');
+  const {ReactionDirector,reactionPlan}=await import('./reactions.mjs?v=100');
   // Move an isolated pair of scorecard clones, so the live timer cannot erase test scenes.
   const board=el('scoreboard').cloneNode(true);board.removeAttribute('id');
   board.style.position='fixed';board.style.top='120px';board.style.left='8px';board.style.right='8px';board.style.maxWidth='1000px';board.style.margin='auto';board.style.zIndex='10000';
@@ -185,7 +186,7 @@ async function exerciseScenes(){
 async function exerciseTauntsAndVictory(){
   const expect=(value,msg)=>{if(!value)throw Error(msg);};
   const pause=ms=>new Promise(r=>setTimeout(r,ms));
-  const {TauntEffects}=await import('./taunt-effects.mjs?v=090');
+  const {TauntEffects}=await import('./taunt-effects.mjs?v=100');
   const {TAUNT_PROPS}=await import('./taunt-props.mjs?v=090');
   const {streakLevel,addVictoryEffect}=await import('./victory-effects.mjs?v=090');
   const board=document.getElementById('scoreboard').cloneNode(true);board.removeAttribute('id');
@@ -244,7 +245,7 @@ async function exerciseTauntsAndVictory(){
 }
 async function exerciseAllRigs(){
   const {SKINS}=await import('./skins.mjs?v=070');
-  const {AvatarMotion,mirroredForSide}=await import('./avatar-motion.mjs?v=080');
+  const {AvatarMotion,mirroredForSide}=await import('./avatar-motion.mjs?v=100');
   const expect=(condition,message)=>{if(!condition)throw Error(message);};
   const host=document.createElement('div');host.style.cssText='position:fixed;left:0;top:0;width:185px;height:162px;z-index:9999';document.body.append(host);
   try{
@@ -264,6 +265,53 @@ async function exerciseAllRigs(){
       }finally{motion.stop();}
     }
   }finally{host.remove();}
+  return 'PASS';
+}
+async function exerciseResult(outcome,scores){
+  const expect=(value,msg)=>{if(!value)throw Error(msg);};
+  const until=async(test,msg)=>{
+    const end=performance.now()+5000;
+    do{if(test())return;await new Promise(r=>setTimeout(r,35));}while(performance.now()<end);
+    throw Error(msg);
+  };
+  const node=document.getElementById('result');
+  await until(()=>!node.hidden&&node.querySelector('.result-score'),'finished session not restored');
+  const cards=[...node.querySelectorAll('.result-score')],banner=node.querySelector('.result-banner');
+  const opposite=outcome==='win'?'loss':outcome==='loss'?'win':'draw';
+  expect(banner.dataset.outcome===outcome,'wrong summary state');
+  expect(cards.map(c=>c.dataset.outcome).join(',')===outcome+','+opposite,'incorrect card outcomes');
+  expect(cards.map(c=>c.dataset.seat).join(',')==='0,1','local seat order changed');
+  expect(cards.map(c=>c.querySelector('.result-outcome-badge span').textContent).join(',')===[outcome,opposite].map(o=>({win:'勝利',loss:'落敗',draw:'平手'}[o])).join(','),'missing visible labels');
+  expect(cards.every((c,i)=>c.querySelector('.result-points strong').textContent===scores[i].toLocaleString('zh-TW')),'incorrect scores');
+  expect(node.querySelector('.result-margin strong').textContent===Math.abs(scores[0]-scores[1]).toLocaleString('zh-TW'),'incorrect score margin');
+  expect(document.getElementById('coins').textContent===(outcome==='win'?'840':'800'),'incorrect settlement');
+  expect(node.querySelectorAll('.review-row').length===8,'question review lost');
+  await Promise.all([...node.querySelectorAll('img')].map(i=>i.decode()));
+  const win=node.querySelector('.result-win'),loss=node.querySelector('.result-loss');
+  if(outcome!=='draw'){
+    expect(win&&loss,'missing winner/loser styles');
+    expect(getComputedStyle(win).backgroundImage!==getComputedStyle(loss).backgroundImage,'same card appearance');
+    expect(win.querySelector('.result-pedestal').clientHeight>loss.querySelector('.result-pedestal').clientHeight,'winner is not elevated');
+    expect(win.querySelectorAll('.result-confetti i').length===22&&!loss.querySelector('.result-confetti'),'confetti not restricted to winner');
+    if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
+      await until(()=>win.querySelector('.result-costume').dataset.motion==='celebrate'&&loss.querySelector('.result-costume').dataset.motion==='dejected','missing result-specific character animations');
+      const winArt=win.querySelector('.result-costume'),lossArt=loss.querySelector('.result-costume');
+      await until(()=>winArt.querySelector('canvas')&&lossArt.querySelector('canvas'),'result rigs did not render');
+      const winFrame=winArt.querySelector('canvas').dataset.frame;
+      await until(()=>winArt.querySelector('canvas')?.dataset.frame!==winFrame,'victory rig did not advance');
+      await until(()=>winArt.dataset.motionFinished==='true'&&lossArt.dataset.motionFinished==='true','result animation did not release canvas');
+
+    }
+  }else expect(!win&&!loss&&!node.querySelector('.result-confetti'),'draw falsely crowns a winner');
+  const bounds=node.getBoundingClientRect();
+  expect(bounds.left>=-1&&bounds.right<=innerWidth+1,'result panel overflows');
+  for(const card of cards){
+    const b=card.getBoundingClientRect();
+    expect(b.width>115&&b.left>=-1&&b.right<=innerWidth+1,'result card clipped');
+    expect(card.scrollWidth<=card.clientWidth+2,'result card content overflows');
+    expect(card.querySelector('.result-stats').getBoundingClientRect().bottom<=b.bottom+1,'stats clipped');
+  }
+  expect(document.documentElement.scrollWidth<=innerWidth+1,'horizontal document overflow');
   return 'PASS';
 }
 try{
@@ -291,7 +339,7 @@ try{
   await call('Page.addScriptToEvaluateOnNewDocument',{source:
     'if(location.pathname.includes("/knowledge-arena/")) localStorage.setItem("sanmao:knowledge:seen:v2",'+JSON.stringify(JSON.stringify(oldHistory))+');'
   });
-  const address='http://127.0.0.1:'+server.address().port+'/knowledge-arena/index.html?v=090';
+  const address='http://127.0.0.1:'+server.address().port+'/knowledge-arena/index.html?v=100';
   for(const [width,height,correct] of [[1440,900,true],[390,844,false]]){
     await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<500});
     await call('Page.navigate',{url:address+'&qa='+width});
@@ -323,6 +371,37 @@ try{
       console.log('PASS: Chrome 全部八款原畫皆有實際手腕位移與完整可見的變形畫布');
       const exit=await call('Runtime.evaluate',{expression:"window.confirm=()=>true;document.getElementById('quit').click();!document.getElementById('lobby').hidden",returnByValue:true});
       assert.equal(exit.result.value,true,'desktop match did not exit before mobile test');
+    }
+  }
+  for(const [width,height] of [[1440,900],[390,844],[320,720]]){
+    await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<500});
+    for(const outcome of ['win','loss','draw']){
+      const match=createMatch({id:(width.toString(16)+({win:'a',loss:'b',draw:'c'}[outcome])).padEnd(32,'0'),stageId:'arena',names:['有點聰明的豬','翰林學士'],skins:['archmage','scholar'],now:100000});
+      for(let i=0;i<ROUND_COUNT;i++){
+        const correct=match.deck[i].correct,wrong=(correct+1)%4,start=match.started;
+        submitAnswer(match,0,outcome==='loss'?wrong:correct,i,start+320);
+        submitAnswer(match,1,outcome==='win'?wrong:correct,i,start+320);
+        advance(match,match.deadline);
+      }
+      const storage=JSON.stringify({mode:'bot',stageId:'arena',role:null,match});
+      const {identifier}=await call('Page.addScriptToEvaluateOnNewDocument',{source:
+        'sessionStorage.setItem("sanmao:knowledge:room:v6",'+JSON.stringify(storage)+');'+
+        'localStorage.setItem("sanmao:knowledge:wallet:v1",'+JSON.stringify(JSON.stringify({balance:800,wins:0,history:[],transactions:{}}))+');'
+      });
+      await call('Page.navigate',{url:address+'&finished='+width+'-'+outcome});
+      let ready=false;for(let i=0;i<120;i++){
+        try{const r=await call('Runtime.evaluate',{expression:'document.querySelector(".result-banner")?.dataset.outcome'});if(r.result.value===outcome){ready=true;break;}}catch{}
+        await delay(50);
+      }
+      await call('Page.removeScriptToEvaluateOnNewDocument',{identifier});
+      assert.ok(ready,'result did not initialize: '+width+' '+outcome);
+      const result=await call('Runtime.evaluate',{expression:'('+exerciseResult.toString()+')('+JSON.stringify(outcome)+','+JSON.stringify(match.scores)+')',awaitPromise:true,returnByValue:true});
+      assert.equal(result.result?.value,'PASS',result.exceptionDetails?.exception?.description||'result QA failed');
+      console.log('PASS: Chrome '+width+'x'+height+' '+outcome+' 結算狀態、分差、獎台、造型、獎勵與版面');
+      if(process.env.QA_SCREENSHOT_DIR){
+        const screen=await call('Page.captureScreenshot',{format:'png'});
+        await writeFile(join(process.env.QA_SCREENSHOT_DIR,'result-'+width+'-'+outcome+'.png'),Buffer.from(screen.data,'base64'));
+      }
     }
   }
   assert.deepEqual(exceptions,[]);

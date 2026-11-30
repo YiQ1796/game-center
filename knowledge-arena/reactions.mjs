@@ -1,6 +1,6 @@
 import {propUrl} from './reaction-art.mjs?v=050';
 import {getSkin} from './skins.mjs?v=070';
-import {AvatarMotion,screenAnchor,THROW_RELEASE_MS,FLY_HIT_MS,DROP_HIT_MS,CHEER_HIT_MS} from './avatar-motion.mjs?v=080';
+import {AvatarMotion,screenAnchor,THROW_RELEASE_MS,FLY_HIT_MS,DROP_HIT_MS,CHEER_HIT_MS} from './avatar-motion.mjs?v=100';
 
 const duelKinds=['banana-toss','pan-drop','paper-flight','book-bonk','peel-slip'];
 const lines={

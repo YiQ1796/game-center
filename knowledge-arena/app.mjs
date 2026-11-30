@@ -1,9 +1,10 @@
-import {mirroredForSide,preloadAvatarArt} from './avatar-motion.mjs?v=080';
-import {BUILD,PROTOCOL,STAGES,ROUND_COUNT,ANSWER_MS,TOTAL_QUESTIONS,TOTAL_CATEGORIES,normalizeSeen,rememberQuestions,encodeSeen,decodeSeen,stageById,validRoomCode,cleanName,streakMultiplier,createMatch,advance,submitAnswer,publicView} from './core.mjs?v=090';
-import {ReactionDirector,reactionSpeech} from './reactions.mjs?v=080';
+import {renderResultSummary} from './result-summary.mjs?v=100';
+import {mirroredForSide,preloadAvatarArt} from './avatar-motion.mjs?v=100';
+import {BUILD,PROTOCOL,STAGES,ROUND_COUNT,ANSWER_MS,TOTAL_QUESTIONS,TOTAL_CATEGORIES,normalizeSeen,rememberQuestions,encodeSeen,decodeSeen,stageById,validRoomCode,cleanName,streakMultiplier,createMatch,advance,submitAnswer,publicView} from './core.mjs?v=100';
+import {ReactionDirector,reactionSpeech} from './reactions.mjs?v=100';
 import {SKINS,DEFAULT_SKIN,WIN_REWARD,getSkin,normalizeSkin,normalizeInventory,selectSkin,resultReward} from './skins.mjs?v=070';
 import {preloadReactionArt} from './reaction-art.mjs?v=050';
-import {TauntEffects,TAUNT_DURATION_MS} from './taunt-effects.mjs?v=090';
+import {TauntEffects,TAUNT_DURATION_MS} from './taunt-effects.mjs?v=100';
 import {TAUNT_PROPS,preloadTauntArt} from './taunt-props.mjs?v=090';
 import {streakLevel,addVictoryEffect} from './victory-effects.mjs?v=090';
 import {PeerRoom} from './peer-room.mjs';
@@ -459,14 +460,7 @@ function renderResult(v,seat){
   reactions.reset();tauntEffects.reset();
   const key='result:'+v.id+':'+v.revision;if(lastRenderKey===key)return;lastRenderKey=key;
   setScreen('result');const node=$('result');node.replaceChildren();
-  const win=v.winner===seat,draw=v.winner===-1,result=draw?'平手！':win?'你是本場知識霸主！':'關主席下次再見！';
-  const banner=e('div','result-banner '+(win?'win':''));const medal=e('div','result-medal');medal.append(uiIcon(win?'trophy':draw?'handshake':'notebook'));
-  const reward=e('p','');if(win)reward.append(e('span','','本局獲得 '),uiIcon('coin'),e('span','',WIN_REWARD+' 香蕉幣'));else reward.textContent=draw?'平手・不扣香蕉幣':'再接再厲！本局不扣香蕉幣';
-  banner.append(medal,e('h2','',result),reward);
-  node.append(banner);
-  const scores=e('div','result-scores');for(const s of [seat,1-seat]){
-    const c=e('div','result-score');c.append(costumeArt(v.skins?.[s],'result-costume'),e('small','',v.names[s]+' · '+getSkin(v.skins?.[s]).name),e('strong','',fmt(v.scores[s])),e('small','','答對 '+v.correctCounts[s]+'/8 · 最高 '+v.bestStreaks[s]+' 連答'));scores.append(c);
-  }node.append(scores);
+  renderResultSummary(node,v,seat,{costumeArt,uiIcon,fmt,roundCount:ROUND_COUNT,winReward:WIN_REWARD,mode});
   const actions=e('div','result-actions');
   const again=e('button','button primary',mode==='bot'?'再挑戰一次':role==='host'?'返回備戰室':'等待房主再開局');again.disabled=role==='guest';
   again.onclick=()=>{
@@ -499,7 +493,7 @@ $('reconnect').onclick=()=>{transport?.reconnect();roomStatus='正在重新連�
 $('arena-reconnect').onclick=()=>{transport?.reconnect();roomStatus='正在重新連線…';if(view)renderBattle(view,1,true);};
 $('leave-room').onclick=leave;$('quit').onclick=leave;
 $('copy-code').onclick=async()=>{
-  const url=new URL(location.href);url.searchParams.set('room',roomCode);url.searchParams.set('v','090');
+  const url=new URL(location.href);url.searchParams.set('room',roomCode);url.searchParams.set('v','100');
   try{await navigator.clipboard.writeText(url.href);notice('已複製邀請連結，傳給好友即可。');}
   catch{notice('邀請房號：'+roomCode+'（此瀏覽器無法使用剪貼簿）');}
 };

@@ -1,5 +1,5 @@
 {
-  "build": "KA-090",
+  "build": "KA-100",
   "questionCount": 2508,
   "categoryCount": 59,
   "arenaCount": 1,
@@ -35,7 +35,7 @@
   "impactAnimation": "ink-lines",
   "immediateSelectionFeedback": true,
   "articulatedCostumes": 8,
-  "avatarMotionClips": 12,
+  "avatarMotionClips": 13,
   "avatarAnimationTechnology": "texture-mesh-keyframes",
   "propReleaseUsesHandAnchor": true,
   "latestAddedQuestions": 500,
@@ -43,5 +43,11 @@
   "tauntProjectileCount": 8,
   "tauntHitMotion": true,
   "streakAuraLevels": 4,
-  "tauntQueue": true
+  "tauntQueue": true,
+  "resultPodiums": true,
+  "resultOutcomeStates": [
+    "win",
+    "loss",
+    "draw"
+  ]
 }

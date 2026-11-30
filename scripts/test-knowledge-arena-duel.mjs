@@ -20,7 +20,7 @@ class FakePeerRoom{
  close(){if(this.role==='host'){rooms.delete(this.code);}if(this.conn?.open)this.conn.close();}
 }
 class FakeNode{
- constructor(tag='div'){this.tagName=tag.toUpperCase();this.children=[];this.className='';this._text='';this.hidden=false;this.disabled=false;this.value='';this.dataset={};this.style={};this.attributes={};this.classList={add:(...cs)=>{this.className=[...new Set([...this.className.split(' '),...cs])].filter(Boolean).join(' ')},toggle:(c,on)=>{const all=new Set(this.className.split(' '));on?all.add(c):all.delete(c);this.className=[...all].filter(Boolean).join(' ')}};}
+ constructor(tag='div'){this.tagName=tag.toUpperCase();this.children=[];this.className='';this._text='';this.hidden=false;this.disabled=false;this.value='';this.dataset={};this.style={setProperty(k,v){this[k]=v;}};this.attributes={};this.classList={add:(...cs)=>{this.className=[...new Set([...this.className.split(' '),...cs])].filter(Boolean).join(' ')},toggle:(c,on)=>{const all=new Set(this.className.split(' '));on?all.add(c):all.delete(c);this.className=[...all].filter(Boolean).join(' ')}};}
  set textContent(v){this._text=String(v);this.children=[];}
  get textContent(){return this._text+this.children.map(c=>c.textContent).join('')}
  append(...nodes){this.children.push(...nodes);}
@@ -39,7 +39,7 @@ async function client(localStorage=makeStorage(),sessionStorage=makeStorage()){
  const timers=[];
  const FakeDate=class extends Date {static now(){return clock}};
  const context=vm.createContext({console,crypto:webcrypto,Date:FakeDate,Math,document,URL,URLSearchParams,navigator:{clipboard:{writeText:async()=>{}}},localStorage,sessionStorage,
-   location:{href:'https://example.invalid/knowledge-arena/',search:''},confirm:()=>true,MockPeerRoom:FakePeerRoom,setInterval:fn=>{timers.push(fn)},clearInterval:()=>{}});
+   matchMedia:()=>({matches:true}),location:{href:'https://example.invalid/knowledge-arena/',search:''},confirm:()=>true,MockPeerRoom:FakePeerRoom,setInterval:fn=>{timers.push(fn)},clearInterval:()=>{}});
  context.window=context;context.scrollTo=()=>{};context.addEventListener=()=>{};
  const cache=new Map();
  function mod(file){
@@ -138,6 +138,17 @@ for(let i=0;i<8;i++){
  await time(3001,host,currentGuest);
 }
 assert.equal(host.nodes.result.hidden,false);assert.equal(currentGuest.nodes.result.hidden,false);
+// The same authoritative winning seat must show correctly in BOTH players' flipped layout.
+for(const [client,localSeat,outcome] of [[host,0,'win'],[currentGuest,1,'loss']]){
+ const cards=findClass(client.nodes.result,'result-scores').children;
+ assert.equal(cards[0].dataset.seat,String(localSeat));
+ assert.equal(cards[0].dataset.outcome,outcome);
+ assert.equal(cards[1].dataset.outcome,outcome==='win'?'loss':'win');
+ assert.equal(findClass(cards[0],'result-player-role').textContent,'你');
+ assert.equal(findClass(cards[1],'result-player-role').textContent,'好友對手');
+ assert.equal(findClass(client.nodes.result,'result-banner').dataset.outcome,outcome);
+}
+
 assert.equal(host.nodes.coins.textContent,'680');assert.equal(currentGuest.nodes.coins.textContent,'0');
 assert.equal(JSON.parse(host.localStorage.getItem('sanmao:knowledge:wallet:v1')).history.length,1);
 assert.equal(JSON.parse(currentGuest.localStorage.getItem('sanmao:knowledge:wallet:v1')).history.length,1);
