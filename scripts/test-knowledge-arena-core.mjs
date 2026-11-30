@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {QUESTIONS} from '../knowledge-arena/questions.mjs';
 import {STAGES,buildDeck,createMatch,advance,submitAnswer,publicView,pointsForAnswer,streakMultiplier,winner,ROUND_COUNT,ANSWER_MS,REVEAL_MS,rememberQuestions,encodeSeen,decodeSeen} from '../knowledge-arena/core.mjs';
-assert.equal(STAGES.length,1);
+assert.equal(STAGES.length,1);assert.equal(STAGES[0].fee,0);
 const allIds=QUESTIONS.map(q=>q.id);
 assert.deepEqual(decodeSeen(encodeSeen(allIds)),allIds);
 assert.ok(encodeSeen(allIds).length<1000);
@@ -50,5 +50,8 @@ for(let i=0;i<8;i++){
  assert.equal(advance(m,m.deadline-1),false);
  assert.ok(advance(m,m.deadline));
 }
+assert.deepEqual(publicView(m,0).skins,['scholar','scholar']);
+const stylish=createMatch({id:'skin-test',stageId:'arena',names:['A','B'],skins:['ranger','https://bad.invalid'],now:1000});
+assert.deepEqual(publicView(stylish,1).skins,['ranger','scholar']);
 assert.equal(m.phase,'finished');assert.equal(m.correctCounts[0],8);assert.equal(m.correctCounts[1],0);assert.equal(m.bestStreaks[0],8);assert.equal(m.roundLog.length,8);assert.equal(winner(m),0);
 console.log('PASS: 單一擂台、300 組抽題、全題庫不重複輪替、雙方歷史優先、完整歷史壓縮、倍率、計分、第二人作答立即揭曉、逾時及結算');

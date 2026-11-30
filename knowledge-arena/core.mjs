@@ -1,11 +1,12 @@
 import { QUESTIONS } from './questions.mjs?v=020';
-export const BUILD='KA-020';
-export const PROTOCOL='sanmao-knowledge-v2';
+import {normalizeSkin} from './skins.mjs?v=030';
+export const BUILD='KA-030';
+export const PROTOCOL='sanmao-knowledge-v3';
 export const ROUND_COUNT=8;
 export const ANSWER_MS=10000;
 export const REVEAL_MS=3000;
 export const STAGES=Object.freeze([
-  Object.freeze({id:'arena',name:'猴三毛・腦力擂台',fee:40,icon:'🍌',subtitle:'知識對決',accuracy:0.65})
+  Object.freeze({id:'arena',name:'猴三毛・腦力擂台',fee:0,icon:'🍌',subtitle:'知識對決',accuracy:0.65})
 ]);
 export const stageById=()=>STAGES[0];
 export const validRoomCode=code=>/^\d{6}$/.test(String(code));
@@ -81,10 +82,10 @@ export function buildDeck(stageId,random=Math.random,seenIds=[],guestSeenIds=[])
     return {id:q.id,category:q.category,prompt:q.prompt,choices,correct:choices.indexOf(q.answer),explanation:q.explanation,source:q.source||''};
   });
 }
-export function createMatch({id,stageId,names,now=Date.now(),random=Math.random,seenIds=[],guestSeenIds=[]}){
+export function createMatch({id,stageId,names,skins=[],now=Date.now(),random=Math.random,seenIds=[],guestSeenIds=[]}){
   const deck=buildDeck(stageId,random,seenIds,guestSeenIds);
   if(deck.length!==ROUND_COUNT)throw Error('題庫不足');
-  return {id,stageId:stageById(stageId).id,names:names.map(cleanName),deck,index:0,phase:'answer',started:now,deadline:now+ANSWER_MS,
+  return {id,stageId:stageById(stageId).id,names:names.map(cleanName),skins:[normalizeSkin(skins[0]),normalizeSkin(skins[1])],deck,index:0,phase:'answer',started:now,deadline:now+ANSWER_MS,
     scores:[0,0],streaks:[0,0],bestStreaks:[0,0],correctCounts:[0,0],answers:[null,null],lastGain:[0,0],roundLog:[],revision:1};
 }
 export function advance(match,now=Date.now()){
@@ -129,7 +130,7 @@ export function winner(match){return match.scores[0]===match.scores[1]?-1:match.
 export function publicView(match,seat,now=Date.now()){
   if(!match)return null;
   const q=match.deck[match.index],revealed=match.phase==='reveal'||match.phase==='finished';
-  return {id:match.id,stageId:match.stageId,names:[...match.names],index:match.index,phase:match.phase,deadline:match.deadline,
+  return {id:match.id,stageId:match.stageId,names:[...match.names],skins:[...match.skins],index:match.index,phase:match.phase,deadline:match.deadline,
     scores:[...match.scores],streaks:[...match.streaks],correctCounts:[...match.correctCounts],bestStreaks:[...match.bestStreaks],
     revision:match.revision,serverNow:now,category:q.category,questionId:q.id,prompt:q.prompt,choices:[...q.choices],
     locked:match.answers.map(Boolean),selected:revealed?match.answers.map(a=>a?.index??null):match.answers.map((a,i)=>i===seat?a?.index??null:null),

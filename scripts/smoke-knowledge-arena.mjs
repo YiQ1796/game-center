@@ -1,0 +1,113 @@
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {mkdtemp,readFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {resolve,join,extname,sep} from 'node:path';
+import {createServer} from 'node:http';
+import {setTimeout as delay} from 'node:timers/promises';
+
+const root=resolve(import.meta.dirname,'..');
+const mime={'.html':'text/html; charset=utf-8','.mjs':'text/javascript','.css':'text/css','.js':'text/javascript','.webp':'image/webp'};
+const server=createServer(async(req,res)=>{
+  try{
+    const pathname=new URL(req.url,'http://localhost').pathname;
+    if(!/^\/(knowledge-arena|orchard-survival\/art)\//.test(pathname))throw new Error('invalid path');
+    const file=resolve(root,'.'+pathname);
+    if(!file.startsWith(root+sep))throw Error('invalid path');
+    const bytes=await readFile(file);
+    res.setHeader('Content-Type',mime[extname(file)]||'application/octet-stream');res.end(bytes);
+  }catch{res.writeHead(404).end();}
+});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+const profile=await mkdtemp(join(tmpdir(),'quiz-chrome-'));
+const chrome=spawn(process.env.CHROME_BIN||'google-chrome',['--headless','--no-sandbox','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank']);
+let diagnostic='',browserError;chrome.stderr.on('data',d=>{diagnostic+=d;});chrome.on('error',e=>{browserError=e;});
+const closed=new Promise(r=>chrome.once('close',r));let ws;
+async function exercise(expectCorrect){
+  const el=id=>document.getElementById(id);
+  const expect=(value,msg)=>{if(!value)throw Error(msg);};
+  const until=async(test,msg,timeout=10000)=>{
+    const deadline=performance.now()+timeout;
+    do{if(test())return;await new Promise(r=>setTimeout(r,35));}while(performance.now()<deadline);
+    throw Error(msg);
+  };
+  const {SKINS}=await import('./skins.mjs?v=030');
+  const {QUESTIONS}=await import('./questions.mjs?v=020');
+  expect(SKINS.length===8,'skin catalogue missing');
+  expect(el('skin-list').children.length===8,'shop does not show all eight skins');
+  await Promise.all(SKINS.map(async skin=>{
+    const img=new Image();img.src=new URL(skin.asset,location.href).href;await img.decode();
+    expect(img.naturalWidth>0&&img.naturalHeight>0,'missing '+skin.id);
+    if(skin.sheet)expect(img.naturalWidth===2400&&img.naturalHeight===240,'wrong sprite sheet size');
+  }));
+  const button=document.querySelector('[data-skin-action="ranger"]');if(!button.disabled)button.click();
+  expect(el('current-skin').textContent==='森之神射手','skin switch failed');
+  const balance=el('coins').textContent;
+  expect(el('win-reward').textContent.includes('+40'),'free-play reward missing');
+  el('bot').click();
+  expect(el('arena').hidden===false&&el('collection-panel').hidden===true,'battle screen not exclusive');
+  expect(el('coins').textContent===balance,'admission charged');
+  const art=id=>el(id).querySelector('.battle-costume'),bubble=id=>el(id).querySelector('.avatar-speech');
+  expect(art('p0').dataset.skin==='ranger'&&art('p1').dataset.skin==='scholar','two actual skins not shown');
+  expect(getComputedStyle(art('p0')).backgroundImage.includes('ranger-regalia2.webp'),'wrong character illustration');
+  expect(getComputedStyle(art('p0')).backgroundSize==='600% 100%','sheet was not cropped to one pose');
+  for(const id of ['p0','p1']){
+    const r=art(id).getBoundingClientRect();expect(r.width>=50&&r.height>=35&&r.left>=-1&&r.right<=innerWidth+1,'costume not visible on screen');
+    expect(bubble(id).textContent.length>0,'no character speech');
+  }
+  expect(el('question-card').getBoundingClientRect().right<=innerWidth+1,'question card extends beyond screen');
+  el('taunt').click();
+  expect(bubble('p0').classList.contains('taunting'),'taunt did not emanate from player');
+  const prompt=el('question-body').textContent,correct=QUESTIONS.find(q=>q.prompt===prompt).answer;
+  const options=[...el('options').children],choice=options.find(b=>expectCorrect?b.querySelector('.option-text').textContent===correct:b.querySelector('.option-text').textContent!==correct);
+  choice.click();
+  expect(art('p0').classList.contains('pose-locked')||art('p0').classList.contains('pose-correct')||art('p0').classList.contains('pose-wrong'),'no locked/response pose');
+  await until(()=>bubble('p1').classList.contains('taunting'),'bot did not reply from own character',2500);
+  await until(()=>el('timer-text').textContent.includes('正解揭曉'),'reveal missing',9500);
+  expect(art('p0').classList.contains(expectCorrect?'pose-correct':'pose-wrong'),'incorrect animation reaction');
+  expect(getComputedStyle(art('p0')).animationName.includes(expectCorrect?'costume-win':'costume-shake'),'missing motion');
+  expect(!!el('p0').querySelector(expectCorrect?'.answer-sparks':'.answer-miss'),'no reaction effect');
+  expect(el('coins').textContent===balance,'balance changed before match completion');
+  if(expectCorrect){window.confirm=()=>true;el('quit').click();expect(el('lobby').hidden===false,'could not leave QA battle');}
+  return 'PASS';
+}
+try{
+  let port;
+  for(let i=0;i<250&&!port;i++){
+    if(browserError)throw browserError;
+    port=await readFile(join(profile,'DevToolsActivePort'),'utf8').then(s=>Number(s.split('\n')[0]),()=>undefined);
+    if(!port)await delay(100);
+  }
+  assert.ok(port,diagnostic);
+  const pages=await (await fetch('http://127.0.0.1:'+port+'/json/list')).json();
+  ws=new WebSocket(pages.find(p=>p.type==='page').webSocketDebuggerUrl);
+  await new Promise((r,j)=>{ws.onopen=r;ws.onerror=j;});
+  let seq=0;const pending=new Map(),exceptions=[];
+  ws.onmessage=event=>{
+    const m=JSON.parse(event.data);
+    if(m.method==='Runtime.exceptionThrown')exceptions.push(m.params.exceptionDetails.exception?.description||m.params.exceptionDetails.text);
+    const task=pending.get(m.id);if(!task)return;pending.delete(m.id);m.error?task.reject(Error(m.error.message)):task.resolve(m.result);
+  };
+  const call=(method,params={})=>new Promise((r,j)=>{const id=++seq;pending.set(id,{resolve:r,reject:j});ws.send(JSON.stringify({id,method,params}));});
+  await call('Runtime.enable');await call('Page.enable');
+  const address='http://127.0.0.1:'+server.address().port+'/knowledge-arena/index.html?v=030';
+  for(const [width,height,correct] of [[1440,900,true],[390,844,false]]){
+    await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<500});
+    await call('Page.navigate',{url:address+'&qa='+width});
+    let loaded=false;
+    for(let i=0;i<200;i++){
+      try{
+        const r=await call('Runtime.evaluate',{expression:"document.getElementById('skin-list')?.children.length===8 && !document.getElementById('lobby')?.hidden"});
+        if(r.result.value===true){loaded=true;break;}
+      }catch{}
+      await delay(100);
+    }
+    assert.ok(loaded,'lobby not loaded: '+JSON.stringify(exceptions));
+    const result=await call('Runtime.evaluate',{expression:'('+exercise.toString()+')('+correct+')',awaitPromise:true,returnByValue:true});
+    assert.equal(result.result?.value,'PASS',result.exceptionDetails?.exception?.description||JSON.stringify(exceptions)||'browser test failed');
+    console.log('PASS: Chrome '+width+'x'+height+' 八款原圖載入、收藏切換、免費作答、雙方全身造型、角色嘲諷／回話及'+(correct?'答對金光動畫':'答錯搖晃動畫'));
+  }
+  assert.deepEqual(exceptions,[]);
+}finally{
+  ws?.close();chrome.kill();await closed;server.close();await rm(profile,{recursive:true,force:true});
+}

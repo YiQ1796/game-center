@@ -1,9 +1,22 @@
 {
-  "build": "KA-020",
+  "build": "KA-030",
   "questionCount": 1317,
   "categoryCount": 16,
   "arenaCount": 1,
   "rounds": 8,
   "seconds": 10,
-  "immediateReveal": true
+  "immediateReveal": true,
+  "entryFee": 0,
+  "winReward": 40,
+  "skinCount": 8,
+  "freeSkins": 2,
+  "avatarSpeech": true,
+  "avatarStates": [
+    "ready",
+    "locked",
+    "correct",
+    "wrong",
+    "timeout"
+  ],
+  "animatedSpriteCostumes": 6
 }

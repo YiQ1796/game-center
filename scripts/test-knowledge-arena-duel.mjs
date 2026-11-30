@@ -42,26 +42,49 @@ async function client(localStorage=makeStorage(),sessionStorage=makeStorage()){
    location:{href:'https://example.invalid/knowledge-arena/',search:''},confirm:()=>true,MockPeerRoom:FakePeerRoom,setInterval:fn=>{timers.push(fn)},clearInterval:()=>{}});
  context.window=context;context.scrollTo=()=>{};context.addEventListener=()=>{};
  const cache=new Map();
- async function mod(file){
+ function mod(file){
   if(cache.has(file))return cache.get(file);
   const source=file.endsWith('peer-room.mjs')?'export const PeerRoom=MockPeerRoom;':fs.readFileSync(file,'utf8');
   const module=new vm.SourceTextModule(source,{context,identifier:file});cache.set(file,module);
-  await module.link((specifier,ref)=>mod(path.resolve(path.dirname(ref.identifier),specifier.split('?')[0])));
   return module;
  }
- const app=await mod(path.resolve('knowledge-arena/app.mjs'));await app.evaluate();
+ const app=mod(path.resolve('knowledge-arena/app.mjs'));await app.link((specifier,ref)=>mod(path.resolve(path.dirname(ref.identifier),specifier.split('?')[0])));await app.evaluate();
  return {nodes,localStorage,sessionStorage,tick:()=>timers.forEach(fn=>fn()),click:id=>nodes[id].onclick?.()};
 }
 async function drain(){for(let i=0;i<20;i++){while(deferred.length)deferred.shift()();await Promise.resolve();}}
 async function time(ms,...clients){clock+=ms;for(const c of clients)c.tick();await drain();}
-const host=await client(),guest=await client();
+const walletKey='sanmao:knowledge:wallet:v1';
+const zero=makeStorage();zero.setItem(walletKey,JSON.stringify({balance:0,wins:0,history:[],transactions:{},ownedSkins:['classic','scholar'],equippedSkin:'classic'}));
+const host=await client(),guest=await client(zero);
+function findNode(node,match){if(match(node))return node;for(const child of node.children){const found=findNode(child,match);if(found)return found;}return null;}
+const findClass=(node,cls)=>findNode(node,n=>n.className.split(' ').includes(cls));
+const skinArt=node=>findNode(node,n=>n.className.split(' ').includes('battle-costume'));
+const bubble=node=>findClass(node,'avatar-speech');
+const choose=(client,id)=>findNode(client.nodes['skin-list'],n=>n.dataset.skinAction===id);
+assert.equal(host.nodes['skin-list'].children.length,8);
+assert.equal(guest.nodes['skin-list'].children.length,8);
+assert.equal(choose(guest,'ranger').disabled,true);
+choose(host,'ranger').onclick();
+assert.equal(host.nodes.coins.textContent,'640');assert.equal(host.nodes['current-skin'].textContent,'森之神射手');
+choose(host,'classic').onclick();assert.equal(host.nodes.coins.textContent,'640');
+choose(host,'ranger').onclick();assert.equal(host.nodes.coins.textContent,'640');
+assert.equal(host.nodes['current-skin'].textContent,'森之神射手');
 assert.match(host.nodes['bank-count'].textContent,/1,317/);
 host.nodes.nickname.value='房主';guest.nodes.nickname.value='挑戰者';
 await host.click('host');await drain();const code=host.nodes['room-code'].textContent;assert.match(code,/^\d{6}$/);
 guest.nodes['room-input'].value=code;await guest.click('join');await drain();
 assert.match(host.nodes.seat1.textContent,/挑戰者/);assert.match(guest.nodes.seat0.textContent,/房主/);
+assert.match(host.nodes.seat1.textContent,/經典猴三毛/);assert.match(guest.nodes.seat0.textContent,/森之神射手/);
 guest.click('ready');await drain();assert.equal(host.nodes.ready.disabled,false);
-host.click('ready');await drain();assert.equal(host.nodes.coins.textContent,'960');assert.equal(guest.nodes.coins.textContent,'960');assert.equal(host.nodes.arena.hidden,false);assert.equal(guest.nodes.arena.hidden,false);
+host.click('ready');await drain();assert.equal(host.nodes.coins.textContent,'640');assert.equal(guest.nodes.coins.textContent,'0');assert.equal(host.nodes.arena.hidden,false);assert.equal(guest.nodes.arena.hidden,false);
+assert.equal(skinArt(host.nodes.p0).dataset.skin,'ranger');assert.equal(skinArt(host.nodes.p1).dataset.skin,'classic');
+assert.equal(skinArt(guest.nodes.p0).dataset.skin,'classic');assert.equal(skinArt(guest.nodes.p1).dataset.skin,'ranger');
+assert.ok(findClass(host.nodes.p0,'pose-ready'));assert.ok(bubble(host.nodes.p0).textContent);
+host.click('taunt');await drain();
+assert.equal(bubble(host.nodes.p0).textContent,bubble(guest.nodes.p1).textContent);
+assert.ok(findClass(host.nodes.p0,'taunting'));assert.ok(findClass(guest.nodes.p1,'taunting'));
+guest.click('taunt');await drain();
+assert.equal(bubble(guest.nodes.p0).textContent,bubble(host.nodes.p1).textContent);
 let currentGuest=guest;
 for(let i=0;i<8;i++){
  await time(100,host,currentGuest);
@@ -71,35 +94,38 @@ for(let i=0;i<8;i++){
  const a=host.nodes.options.children.findIndex(b=>b.children[1].textContent===correct);
  const b=(a+1)%4;
  host.nodes.options.children[a].onclick();await drain();
- assert.ok(host.nodes.options.children.every(btn=>btn.disabled));
+ assert.ok(host.nodes.options.children.every(btn=>btn.disabled));assert.ok(findClass(host.nodes.p0,'pose-locked'));
  if(i===0){
    // A fresh client using the same session resumes the same room and does not pay again.
    currentGuest=await client(guest.localStorage,guest.sessionStorage);await drain();
-   assert.equal(currentGuest.nodes.coins.textContent,'960');assert.equal(currentGuest.nodes['question-body'].textContent,question);
+   assert.equal(currentGuest.nodes.coins.textContent,'0');assert.equal(skinArt(currentGuest.nodes.p0).dataset.skin,'classic');assert.equal(skinArt(currentGuest.nodes.p1).dataset.skin,'ranger');assert.equal(currentGuest.nodes['question-body'].textContent,question);
  }
  currentGuest.nodes.options.children[b].onclick();await drain();
  assert.match(host.nodes['answer-feedback'].textContent,/答對了/);
  assert.equal(host.nodes['timer-text'].textContent,'✓ 正解揭曉');
  assert.equal(currentGuest.nodes['timer-text'].textContent,'✓ 正解揭曉');
  assert.match(currentGuest.nodes['answer-feedback'].textContent,/答錯了/);
+ assert.ok(findClass(host.nodes.p0,'pose-correct'));assert.ok(findClass(host.nodes.p0,'answer-sparks'));assert.ok(findClass(host.nodes.p1,'pose-wrong'));assert.ok(findClass(currentGuest.nodes.p0,'pose-wrong'));assert.ok(findClass(currentGuest.nodes.p1,'pose-correct'));
  await time(3001,host,currentGuest);
 }
 assert.equal(host.nodes.result.hidden,false);assert.equal(currentGuest.nodes.result.hidden,false);
-assert.equal(host.nodes.coins.textContent,'1,040');assert.equal(currentGuest.nodes.coins.textContent,'960');
+assert.equal(host.nodes.coins.textContent,'680');assert.equal(currentGuest.nodes.coins.textContent,'0');
 assert.equal(JSON.parse(host.localStorage.getItem('sanmao:knowledge:wallet:v1')).history.length,1);
 assert.equal(JSON.parse(currentGuest.localStorage.getItem('sanmao:knowledge:wallet:v1')).history.length,1);
 assert.equal(JSON.parse(host.localStorage.getItem('sanmao:knowledge:seen:v2')).length,8);
 assert.equal(JSON.parse(currentGuest.localStorage.getItem('sanmao:knowledge:seen:v2')).length,8);
-console.log('PASS: 模擬兩端開房、加入、入座、準備、同題、逐題雙向同步、客端重新整理重連、一次扣款、完整八題、結算與戰績');
-const solo=await client();solo.click('bot');
+console.log('PASS: 模擬兩端開房、加入、入座、準備、同題、逐題雙向同步、客端重新整理重連、零幣免費開局、雙端造型、角色說話同步、鎖定／答對／答錯動作、完整八題、勝利獎勵及戰績');
+const soloStorage=makeStorage();soloStorage.setItem(walletKey,JSON.stringify({balance:0,wins:0,history:[],transactions:{}}));
+const solo=await client(soloStorage);solo.click('bot');assert.equal(solo.nodes.coins.textContent,'0');
 for(let i=0;i<8;i++){
  await time(100,solo);
  const prompt=solo.nodes['question-body'].textContent,correct=QUESTIONS.find(q=>q.prompt===prompt).answer;
  solo.nodes.options.children.find(b=>b.children[1].textContent===correct).onclick();
  await time(8000,solo);await time(3001,solo);
 }
-assert.equal(solo.nodes.result.hidden,false);assert.equal(JSON.parse(solo.localStorage.getItem('sanmao:knowledge:wallet:v1')).history.length,1);
-console.log('PASS: 關主完整八題、計時與戰績');
+assert.equal(solo.nodes.result.hidden,false);assert.equal(JSON.parse(solo.localStorage.getItem(walletKey)).history.length,1);assert.equal(solo.nodes.coins.textContent,'40');
+const refreshedSolo=await client(solo.localStorage,solo.sessionStorage);assert.equal(refreshedSolo.nodes.coins.textContent,'40');assert.equal(JSON.parse(refreshedSolo.localStorage.getItem(walletKey)).history.length,1);
+console.log('PASS: 零幣挑戰關主、完整八題、計時、戰績、重新整理不重複領獎');
 
 // A second round with the same browser history must contain no first-round IDs.
 const firstIds=JSON.parse(solo.localStorage.getItem('sanmao:knowledge:seen:v2'));
@@ -110,3 +136,9 @@ assert.equal(secondIds.length,16);
 assert.ok(firstIds.every((id,i)=>id===secondIds[i]));
 assert.ok(!solo.nodes['question-body'].textContent.includes('題目預告'));
 console.log('PASS: 同裝置再挑戰，不重複抽題，直接顯示題目');
+
+await time(10001,solo);
+assert.ok(findClass(solo.nodes.p0,'pose-timeout'));
+assert.ok(findClass(solo.nodes.p0,'answer-miss'));
+solo.click('quit');assert.equal(solo.nodes.coins.textContent,'40');
+console.log('PASS: 超時角色動作與提前離場不扣香蕉幣');
