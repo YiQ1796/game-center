@@ -97,6 +97,10 @@ async function exercise(expectCorrect){
   const choice=options.find(b=>expectCorrect?b.querySelector('.option-text').textContent===correct:b.querySelector('.option-text').textContent!==correct);
   if(innerWidth<=800){
     checkChoices('mobile answer options not fully visible after taunt');
+    // Simulate a player who has deliberately scrolled down to read the choices.
+    const currentTop=el('question-card').getBoundingClientRect().top+scrollY;
+    window.scrollTo({top:Math.min(document.documentElement.scrollHeight-innerHeight,currentTop-12),behavior:'instant'});
+    await until(()=>choicesVisible()&&scrollY>20,'mobile player could not scroll down to question',500);
     choice.focus({preventScroll:true});
     checkChoices('mobile answer options not fully visible before click');
   }
@@ -110,7 +114,10 @@ async function exercise(expectCorrect){
   }
   expect(art('p0').classList.contains('pose-locked')||art('p0').classList.contains('pose-correct')||art('p0').classList.contains('pose-wrong'),'no locked/response pose');
   await until(()=>el('timer-text').textContent.includes('答案揭曉'),'reveal missing',9500);
-  if(innerWidth<=800)checkChoices('mobile choices moved offscreen during reveal');
+  if(innerWidth<=800){
+    await until(choicesVisible,'mobile choices moved offscreen during reveal '+JSON.stringify(questionGeometry()),500);
+    checkChoices('mobile choices not fully visible after reveal settles');
+  }
   expect(art('p0').classList.contains(expectCorrect?'pose-correct':'pose-wrong'),'incorrect animation reaction');
   await until(()=>art('p0').querySelector('.avatar-mesh-canvas'),'actual articulated canvas missing',800);
   const canvas=art('p0').querySelector('.avatar-mesh-canvas');
@@ -350,7 +357,7 @@ try{
   await call('Page.addScriptToEvaluateOnNewDocument',{source:
     'if(location.pathname.includes("/knowledge-arena/")) localStorage.setItem("sanmao:knowledge:seen:v2",'+JSON.stringify(JSON.stringify(oldHistory))+');'
   });
-  const address='http://127.0.0.1:'+server.address().port+'/knowledge-arena/index.html?v=110.1';
+  const address='http://127.0.0.1:'+server.address().port+'/knowledge-arena/index.html?v=110.2';
   for(const [width,height,correct] of [[1440,900,true],[390,844,false]]){
     await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<500});
     await call('Page.navigate',{url:address+'&qa='+width});
@@ -374,7 +381,10 @@ try{
       const checkNext=await call('Runtime.evaluate',{expression:`(async()=>{
         const el=id=>document.getElementById(id),deadline=performance.now()+7000;
         while(el('round-number').textContent!=='第 2 / 8 題'&&performance.now()<deadline)await new Promise(r=>setTimeout(r,40));
-        return el('round-number').textContent==='第 2 / 8 題'&&el('question-card').getBoundingClientRect().top>=-2&&el('options').getBoundingClientRect().bottom<=innerHeight+2&&el('options').children.length===4;
+        for(let i=0;i<12;i++){
+          if(el('round-number').textContent==='第 2 / 8 題'&&el('question-card').getBoundingClientRect().top>=-2&&el('options').getBoundingClientRect().bottom<=innerHeight+2&&el('options').children.length===4)return true;
+          await new Promise(r=>setTimeout(r,40));
+        }return false;
       })()`,awaitPromise:true,returnByValue:true});
       assert.equal(checkNext.result.value,true,'next mobile round not fully visible');
       console.log('PASS: 手機首題、鎖定、揭曉及下一題四個選項均維持在可視範圍');

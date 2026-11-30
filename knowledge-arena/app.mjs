@@ -1,4 +1,4 @@
-import {captureQuestionViewport,restoreQuestionViewport} from './mobile-viewport.mjs?v=110.1';
+import {captureQuestionViewport,restoreQuestionViewport,settleQuestionViewport} from './mobile-viewport.mjs?v=110.2';
 import {renderResultSummary} from './result-summary.mjs?v=100';
 import {mirroredForSide,preloadAvatarArt} from './avatar-motion.mjs?v=100';
 import {BUILD,PROTOCOL,STAGES,ROUND_COUNT,ANSWER_MS,TOTAL_QUESTIONS,TOTAL_CATEGORIES,normalizeSeen,rememberQuestions,encodeSeen,decodeSeen,stageById,validRoomCode,cleanName,streakMultiplier,createMatch,advance,submitAnswer,publicView} from './core.mjs?v=110';
@@ -468,7 +468,7 @@ function renderBattle(v,seat,force=false){
       feedback.append(verdictSeal(state,'feedback-verdict'),e('strong','round-points','+'+fmt(v.gain[seat])+' 分'),e('span','round-explanation',v.explanation));
     }else if(v.locked[seat]||pending)feedback.textContent='答案已送出，揭曉前不顯示對手選項。';
   updateTimer(v);
-  if(viewport)restoreQuestionViewport(viewport,$('question-card'),$('options'),newRound);
+  if(viewport)settleQuestionViewport(viewport,$('question-card'),$('options'),newRound||v.phase==='reveal',()=>lastRenderKey===renderKey&&!$('arena').hidden);
   else if(first)window.scrollTo({top:0,behavior:'instant'});
 }
 function answer(choice){
@@ -563,7 +563,7 @@ $('reconnect').onclick=()=>{transport?.reconnect();roomStatus='正在重新連�
 $('arena-reconnect').onclick=()=>{transport?.reconnect();roomStatus='正在重新連線…';if(view)renderBattle(view,1,true);};
 $('leave-room').onclick=leave;$('quit').onclick=leave;
 $('copy-code').onclick=async()=>{
-  const url=new URL(location.href);url.searchParams.set('room',roomCode);url.searchParams.set('v','110.1');
+  const url=new URL(location.href);url.searchParams.set('room',roomCode);url.searchParams.set('v','110.2');
   try{await navigator.clipboard.writeText(url.href);notice('已複製邀請連結，傳給好友即可。');}
   catch{notice('邀請房號：'+roomCode+'（此瀏覽器無法使用剪貼簿）');}
 };

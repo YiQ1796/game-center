@@ -20,7 +20,7 @@ const expected = new Map([
   ['stack-battle', 'https://yiq1796.github.io/game-center/stack-battle/'],
   ['mystery-duo', 'https://yiq1796.github.io/game-center/mystery-duo/'],
   ['orchard-survival', 'https://yiq1796.github.io/game-center/orchard-survival/'],
-  ['knowledge-arena', 'https://yiq1796.github.io/game-center/knowledge-arena/?v=110.1'],
+  ['knowledge-arena', 'https://yiq1796.github.io/game-center/knowledge-arena/?v=110.2'],
 ]);
 assert.equal(games.length, expected.size, 'Expected one card per game');
 const approvedGames = new Set(['big-two', 'rummikub', 'one-a-two-b']);
