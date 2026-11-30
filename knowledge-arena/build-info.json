@@ -1,6 +1,6 @@
 {
-  "build": "KA-110",
-  "questionCount": 2715,
+  "build": "KA-120",
+  "questionCount": 3000,
   "categoryCount": 65,
   "arenaCount": 1,
   "rounds": 8,
@@ -27,9 +27,9 @@
   "academyBackground": true,
   "illustratedReactionProps": 10,
   "uiIllustrations": 16,
-  "addedQuestions": 1398,
+  "addedQuestions": 1683,
   "questionBankRevision": "20261130",
-  "multiplayerProtocol": "sanmao-knowledge-v8",
+  "multiplayerProtocol": "sanmao-knowledge-v9",
   "answerVerdictSeals": true,
   "ornateAnswerCards": true,
   "impactAnimation": "ink-lines",
@@ -38,8 +38,8 @@
   "avatarMotionClips": 13,
   "avatarAnimationTechnology": "texture-mesh-keyframes",
   "propReleaseUsesHandAnchor": true,
-  "latestAddedQuestions": 207,
-  "latestAddedCategories": 6,
+  "latestAddedQuestions": 285,
+  "latestAddedCategories": 0,
   "tauntProjectileCount": 8,
   "tauntHitMotion": true,
   "streakAuraLevels": 4,
@@ -56,5 +56,5 @@
   "seriesStandings": true,
   "questionFamilyCount": 8,
   "balancedQuestionFamilies": true,
-  "datedNewsQuestions": 32
+  "datedNewsQuestions": 92
 }

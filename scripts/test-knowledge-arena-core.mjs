@@ -6,10 +6,12 @@ import {QUESTIONS} from '../knowledge-arena/questions.mjs';
 import {STAGES,buildDeck,createMatch,advance,submitAnswer,publicView,pointsForAnswer,streakMultiplier,winner,ROUND_COUNT,ANSWER_MS,REVEAL_MS,rememberQuestions,encodeSeen,decodeSeen} from '../knowledge-arena/core.mjs';
 assert.equal(STAGES.length,1);assert.equal(STAGES[0].fee,0);
 const allIds=QUESTIONS.map(q=>q.id);
-const newId=new Set(QUESTIONS.filter(q=>q.id.startsWith('ka110-')).map(q=>q.id));
+const newId=new Set(QUESTIONS.filter(q=>q.id.startsWith('ka120-')).map(q=>q.id));
 const categoryHits=new Map(),answerSlots=[0,0,0,0];let expandedHits=0;
 assert.deepEqual(decodeSeen('ff'.repeat(Math.ceil(2008/8))),[],'old bitmap must not be read with v6 layout');
+assert.deepEqual(decodeSeen('ff'.repeat(Math.ceil(2715/8))),[],'KA-110 bitmap must not be read with v9 layout');
 assert.deepEqual(decodeSeen(encodeSeen(allIds)),allIds);
+assert.equal(encodeSeen(allIds).length,750);
 assert.ok(encodeSeen(allIds).length<1000);
 assert.deepEqual(decodeSeen('bad'),[]);
 let seed=3170;
@@ -33,7 +35,11 @@ for(const [family,categories] of Object.entries(QUESTION_FAMILIES)){
  assert.ok(categories.every(c=>Math.abs(categoryHits.get(c)-expected)<Math.max(30,expected*0.45)),family+' subcategory imbalance');
 }
 assert.ok(answerSlots.every(n=>n>1600&&n<2400),'answer positions not sufficiently randomized');
-assert.ok(expandedHits>1600&&expandedHits<2350,'new categories should be common');
+const expectedNewHits=Object.values(QUESTION_FAMILIES).reduce((sum,categories)=>sum+1000/categories.length*categories.reduce((total,category)=>{
+ const group=QUESTIONS.filter(q=>q.category===category);
+ return total+group.filter(q=>newId.has(q.id)).length/group.length;
+},0),0);
+assert.ok(Math.abs(expandedHits-expectedNewHits)<180,'new question rate matches family-balanced sampling');
 console.log('PASS: 1000 場／8000 題，八大類各 1000 題，65 細分類全部出現；新題 '+expandedHits+' 次；正解位置 '+answerSlots.join('/'));
 let seen=[];
 while(seen.length+ROUND_COUNT<=QUESTIONS.length){
@@ -41,6 +47,7 @@ while(seen.length+ROUND_COUNT<=QUESTIONS.length){
  assert.ok(ids.every(id=>!seen.includes(id)));
  seen=rememberQuestions(seen,ids);
 }
+assert.equal(seen.length,3000,'all 375 matches exhaust the bank without repeats');
 let deck=buildDeck('arena',random,seen);
 assert.equal(deck.length,8);
 assert.ok(allIds.filter(id=>!seen.includes(id)).every(id=>deck.some(q=>q.id===id)));
@@ -58,7 +65,7 @@ deck=buildDeck('arena',random,hostAll,guestAlmostAll);
 assert.deepEqual(new Set(deck.map(q=>q.id)),new Set(allIds.slice(-8)));
 deck=buildDeck('arena',random,guestAlmostAll,hostAll);
 assert.deepEqual(new Set(deck.map(q=>q.id)),new Set(allIds.slice(-8)));
-const legacySeen=allIds.slice(0,2508);
+const legacySeen=allIds.slice(0,2715);
 deck=buildDeck('arena',random,legacySeen,legacySeen);
 assert.ok(deck.every(q=>newId.has(q.id)));
 assert.deepEqual(rememberQuestions(legacySeen,deck.map(q=>q.id)).slice(0,legacySeen.length),legacySeen);

@@ -5,7 +5,7 @@ import {QUESTION_CORRECTIONS} from '../knowledge-arena/question-corrections-110.
 import {QUESTIONS} from '../knowledge-arena/questions.mjs';
 import {COUNTRIES,ELEMENTS,VOCABULARY,IDIOMS,FACTS} from '../knowledge-arena/question-data.mjs';
 
-assert.equal(QUESTIONS.length,2715);
+assert.equal(QUESTIONS.length,3000);
 const buildInfo=JSON.parse(readFileSync(new URL('../knowledge-arena/build-info.json',import.meta.url),'utf8'));
 assert.equal(buildInfo.questionCount,QUESTIONS.length);
 assert.equal(buildInfo.categoryCount,new Set(QUESTIONS.map(q=>q.category)).size);
@@ -187,3 +187,34 @@ const business=(n,value)=>check('ka110-business-'+String(n).padStart(3,'0'),valu
 business(1,(800*.9)+'元');business(2,(1000-100)+'元');business(3,100/200<60/100?'A':'B');
 business(15,(100-60)+'元');business(16,(1000/50)+'件');business(26,(90*2)+'元');
 console.log('PASS: 207 新題、6 新分類、32 道具來源及年份的時事題、15 道會計與消費計算驗算，原 2508 題 ID 不變');
+
+const additional=QUESTIONS.filter(q=>q.id.startsWith('ka120-'));
+assert.equal(additional.length,285);
+assert.equal(buildInfo.latestAddedQuestions,285);
+assert.equal(buildInfo.datedNewsQuestions,92);
+assert.equal(QUESTIONS.filter(q=>q.category==='新聞時事').length,92);
+assert.equal(createHash('sha256').update(JSON.stringify(QUESTIONS.slice(0,2715).map(q=>q.id))).digest('hex'),'474e0910c0bb107ea38a811417f40ae56dd779a764083512fbfaaade6fccca44');
+assert.deepEqual(Object.fromEntries([...new Set(additional.map(q=>q.category))].map(c=>[c,additional.filter(q=>q.category===c).length])),{
+ '會計與財務報表':25,'商業與消費常識':20,'辦公文書與商務':20,'料理飲食':25,
+ '日常用品與生活情境':25,'運動與桌遊':25,'藝術音樂':25,'電影與劇情知識':20,
+ '影集動漫與流行文化':15,'世界風俗':16,'歷史文化':9,'新聞時事':60
+});
+for(const q of additional){
+ assert.ok(q.prompt.length<=58,q.id+' prompt length');
+ assert.ok([q.answer,...q.distractors].every(v=>v.length<=32),q.id+' option length');
+ assert.ok(q.explanation.endsWith('。'),q.id+' explanation punctuation');
+ if(q.category==='新聞時事'){
+  assert.match(q.prompt,/202[456] 年/);
+  assert.equal(new URL(q.source).protocol,'https:');
+ }
+}
+// Independently recompute each new numerical question.
+const account120=(n,value)=>check('ka120-accounts-'+String(n).padStart(3,'0'),value);
+account120(5,(12-5)+'萬元');account120(6,(4-3)+'萬元');account120(13,(50+8)+'萬元');
+account120(14,(6+9)+'萬元');account120(15,(40+60)+'萬元');
+account120(16,(60-35)+'萬元');account120(17,(25-3)+'萬元');
+const commerce120=(n,value)=>check('ka120-commerce-'+String(n).padStart(3,'0'),value);
+commerce120(1,(30+20-35)+'件');commerce120(2,((1200-960)/1200*100)+'%');
+commerce120(3,(100-75)+'元');commerce120(4,(100*12)+'元');commerce120(5,(24*6)+'瓶');
+commerce120(6,(20*7)+'個');commerce120(8,(90-60-10)+'元');
+console.log('PASS: KA-120 新增 285 題，12 個細分類，60 道具年份與來源的時事題，14 道新增會計商務計算獨立驗算；原 2715 題 ID 與順序完整保留');
