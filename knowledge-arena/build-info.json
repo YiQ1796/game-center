@@ -1,5 +1,5 @@
 {
-  "build": "KA-030",
+  "build": "KA-040",
   "questionCount": 1317,
   "categoryCount": 16,
   "arenaCount": 1,
@@ -18,5 +18,7 @@
     "wrong",
     "timeout"
   ],
-  "animatedSpriteCostumes": 6
+  "animatedSpriteCostumes": 6,
+  "reactionAnimations": 11,
+  "readableSpeech": true
 }

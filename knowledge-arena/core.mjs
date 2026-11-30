@@ -1,6 +1,6 @@
 import { QUESTIONS } from './questions.mjs?v=020';
 import {normalizeSkin} from './skins.mjs?v=030';
-export const BUILD='KA-030';
+export const BUILD='KA-040';
 export const PROTOCOL='sanmao-knowledge-v3';
 export const ROUND_COUNT=8;
 export const ANSWER_MS=10000;

@@ -158,3 +158,25 @@ body{background:radial-gradient(ellipse at 12% 4%,#f8e7bf88,transparent 47%),rad
 .result-banner{background:linear-gradient(130deg,#2d553c,#193a2c);box-shadow:inset 0 0 0 4px #eed89c19}
 .result-score{border:1px solid #d6c7a1;background:linear-gradient(135deg,#fff9e5,#ede4c7)}
 @media(max-width:490px){.arena .scoreboard{padding:5px;gap:5px;border-radius:14px}.question-card{border-radius:14px;box-shadow:0 8px 18px #46533213,inset 0 0 0 3px #f0e6cb82}.question-body{line-height:1.38}.option{box-shadow:0 2px 0 #d9c9a347}}
+
+/* KA-040: spacious character stage, crisp speech, independent action overlay. */
+.arena .scoreboard{position:relative;isolation:isolate;overflow:visible;grid-template-columns:minmax(0,1fr) 122px minmax(0,1fr)}
+.competitor{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);padding:12px;gap:8px}
+.competitor.opponent{grid-template-columns:minmax(0,1fr) minmax(0,1.25fr)}
+.battle-character{gap:9px}
+.avatar-speech{min-height:57px;padding:7px 10px;border:1.5px solid #809965;background:#fffef5;color:#243e2c;font-family:system-ui,"Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif;font-size:16px;font-weight:700;line-height:1.45;letter-spacing:0;box-shadow:0 3px 0 #6f885625;text-wrap:pretty}
+.avatar-speech::after{width:11px;height:11px;bottom:-6px;left:calc(50% - 5px);border-color:#809965}
+.opponent .avatar-speech{color:#5b3a1b;border-color:#bc924d}
+.opponent .avatar-speech::after{border-color:#bc924d}
+.avatar-speech.taunting{color:#523011;background:#fff0c8;border-color:#bb9044}
+.battle-portrait{padding:2px 0 20px}
+.battle-costume:not(.sheet){height:145px;aspect-ratio:auto;background-size:contain}
+.battle-costume.sheet{width:calc(100% + 24px);margin-left:-12px;aspect-ratio:5/3}
+.pose-status{font-size:12px;line-height:1.3;padding:3px 9px;z-index:3}
+.portrait-wrong .pose-status,.portrait-timeout .pose-status{color:#873c2b}
+.reaction-layer{position:absolute;inset:0;pointer-events:none;z-index:12;overflow:visible}
+.reaction-prop{position:absolute;top:0;left:0;object-fit:contain;pointer-events:none;user-select:none;filter:drop-shadow(0 4px 3px #463a2544);will-change:transform,opacity}
+.reaction-caption{position:absolute;left:50%;bottom:11px;translate:-50% 0;white-space:nowrap;border:1px solid #c6a25a;border-radius:20px;background:#ffefc9;color:#593d1e;font-size:13px;font-weight:800;line-height:1.3;padding:5px 9px;box-shadow:0 2px 0 #c6a25a40;animation:score-pop .35s ease-out both}
+@media(max-width:800px){.arena .scoreboard{grid-template-columns:minmax(0,1fr) 72px minmax(0,1fr)}.competitor,.competitor.opponent{padding:8px;gap:5px}.avatar-speech{font-size:14px;padding:6px;min-height:54px}.battle-costume:not(.sheet){height:122px}.reaction-caption{font-size:11px;padding:4px 6px}}
+@media(max-width:490px){.arena .scoreboard{grid-template-columns:minmax(0,1fr) 42px minmax(0,1fr)}.competitor,.competitor.opponent{padding:6px;gap:5px}.battle-character{gap:6px}.avatar-speech{font-size:14px;line-height:1.38;min-height:54px;padding:5px 4px}.battle-costume:not(.sheet){height:95px}.battle-costume.sheet{width:100%;margin-left:0}.battle-portrait{padding:0 0 18px}.pose-status{font-size:11px;padding:3px 6px}.reaction-caption{bottom:4px;font-size:10px;padding:3px 4px}.round-center .versus{font-size:1.65rem}}
+@media(prefers-reduced-motion:reduce){.reaction-prop,.reaction-caption{will-change:auto;animation:none!important}}

@@ -4,9 +4,9 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#213b2f"><meta name="description" content="猴三毛的雙人限時知識競技，與好友同題搶答！">
 <title>猴三毛・腦力擂台</title>
-<link rel="stylesheet" href="./game.css?v=030">
+<link rel="stylesheet" href="./game.css?v=040">
 <script defer src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js" integrity="sha512-XEKeWX+mI3Ov+tg2evDlVQFzVOIp4T8J3cNcCEPaEUGpxJV3eZaN8rHuvnFPvQpGJBHPmrozJDMpm2xcDvtmyQ==" crossorigin="anonymous"></script>
-<script type="module" src="./app.mjs?v=030"></script>
+<script type="module" src="./app.mjs?v=040"></script>
 </head>
 <body>
 <header class="topbar"><div class="frame top-inner">
@@ -50,7 +50,7 @@
 </section>
 <section id="arena" class="arena" hidden>
 <div class="arena-top"><div><span class="kicker" id="battle-mode">LIVE BATTLE</span><h2 id="battle-stage">擂台</h2></div><div class="arena-actions"><button class="button secondary" id="arena-reconnect" hidden>重連</button><button class="button ghost" id="quit">離開對戰</button></div></div>
-<div class="scoreboard"><div class="competitor you" id="p0"></div><div class="round-center"><div class="versus">VS</div><small id="round-number">第 1 / 8 題</small><div class="round-dots" id="round-dots"></div></div><div class="competitor opponent" id="p1"></div></div>
+<div class="scoreboard" id="scoreboard"><div class="competitor you" id="p0"></div><div class="round-center"><div class="versus">VS</div><small id="round-number">第 1 / 8 題</small><div class="round-dots" id="round-dots"></div></div><div class="competitor opponent" id="p1"></div><div id="reaction-layer" class="reaction-layer" aria-hidden="true"></div></div>
 <div class="battle-line"><span id="battle-status" role="status">準備作答</span><div class="battle-tools"><span id="special" class="special" hidden>⚡ 最終題・雙倍得分</span><button class="button ghost talk-button" id="taunt" title="讓你的猴三毛向對手說話">💬 嘲諷對手</button></div></div>
 <div id="question-card" class="question-card">
 <div class="question-top"><span class="category" id="category">題目類型</span><div class="timer"><span id="timer-text">10.0</span><small id="timer-unit">秒</small></div></div>
@@ -59,12 +59,12 @@
 <div id="options" class="options"></div>
 <div id="answer-feedback" class="feedback" aria-live="polite"></div>
 </div>
-<div class="battle-hint">猴三毛會依照作答結果展現不同的動作與表情；嘲諷對話會出現在說話角色的頭頂。</div>
+<div class="battle-hint">雙方作答後，猴三毛會演出不同的趣味互動！道具動畫不影響分數。</div>
 </section>
 <section id="result" class="result-panel" hidden></section>
 <section id="history-panel" class="history-panel"><div class="section-header"><div><span class="kicker">YOUR RECORD</span><h2>最近戰績</h2></div><span class="section-note">僅儲存在目前瀏覽器</span></div><div id="history"></div></section>
 </main>
-<footer class="frame footer"><span>猴三毛・腦力擂台 / 繁體中文</span><span>測試版本 KA-030</span></footer>
+<footer class="frame footer"><span>猴三毛・腦力擂台 / 繁體中文</span><span>測試版本 KA-040</span></footer>
 <dialog id="rule-dialog"><div class="dialog-head"><h2>擂台規則</h2><button class="button ghost" id="close-rules">關閉 ✕</button></div>
 <ol><li>每局 8 題，雙方同時收到題目與四個選項。</li><li>領域標籤與題目同時顯示，作答限時 10 秒；兩人都鎖定答案即刻揭曉。答錯或超時均為 0 分。</li><li>答對時以 500～1,000 基礎分計算，越早作答分數越高。</li><li>連續答對 2、3、4、5 題分別為 1.25、1.5、1.75、2 倍，最高 2 倍。</li><li>第 8 題再乘 2；總分高者獲勝。</li><li>所有對戰免費，完成一場並獲勝可得到 40 香蕉幣；落敗、平手均不扣款。香蕉幣可解鎖造型，僅遊戲內使用，無現金價值。</li><li>好友房由房主計時與裁決；網路斷線可重連，但遊戲時間不停止。提前離開不會取得該局獎勵，也不會扣除香蕉幣。</li></ol><p class="muted">房主與關主模式皆為休閒用途，尚無雲端帳號、公共配對或防作弊伺服器。</p></dialog>
 </body></html>

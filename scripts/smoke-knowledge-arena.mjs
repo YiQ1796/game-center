@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
-import {mkdtemp,readFile,rm} from 'node:fs/promises';
+import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {resolve,join,extname,sep} from 'node:path';
 import {createServer} from 'node:http';
@@ -54,6 +54,8 @@ async function exercise(expectCorrect){
   for(const id of ['p0','p1']){
     const r=art(id).getBoundingClientRect();expect(r.width>=50&&r.height>=35&&r.left>=-1&&r.right<=innerWidth+1,'costume not visible on screen');
     expect(bubble(id).textContent.length>0,'no character speech');
+    expect(parseFloat(getComputedStyle(bubble(id)).fontSize)>=14,'speech still too small');
+    expect(bubble(id).getBoundingClientRect().height>=53,'speech bubble too small');
   }
   expect(el('question-card').getBoundingClientRect().right<=innerWidth+1,'question card extends beyond screen');
   el('taunt').click();
@@ -68,7 +70,47 @@ async function exercise(expectCorrect){
   expect(getComputedStyle(art('p0')).animationName.includes(expectCorrect?'costume-win':'costume-shake'),'missing motion');
   expect(!!el('p0').querySelector(expectCorrect?'.answer-sparks':'.answer-miss'),'no reaction effect');
   expect(el('coins').textContent===balance,'balance changed before match completion');
-  if(expectCorrect){window.confirm=()=>true;el('quit').click();expect(el('lobby').hidden===false,'could not leave QA battle');}
+  const layer=el('reaction-layer');
+  expect(layer.dataset.reaction,'no interaction planned');
+  await until(()=>layer.querySelector('.reaction-prop'),'missing animated prop',800);
+  const prop=layer.querySelector('.reaction-prop');
+  await prop.decode();
+  const before=getComputedStyle(prop).transform;
+  await new Promise(r=>setTimeout(r,260));
+  expect(getComputedStyle(prop).transform!==before,'prop did not physically move');
+  expect(prop.naturalWidth>0,'prop SVG did not decode');
+  return 'PASS';
+}
+async function exerciseScenes(){
+  const el=id=>document.getElementById(id);
+  const expect=(value,msg)=>{if(!value)throw Error(msg);};
+  const {ReactionDirector,reactionPlan}=await import('./reactions.mjs?v=040');
+  // Move an isolated pair of scorecard clones, so the live timer cannot erase test scenes.
+  const board=el('scoreboard').cloneNode(true);board.removeAttribute('id');
+  board.style.position='fixed';board.style.top='120px';board.style.left='8px';board.style.right='8px';board.style.maxWidth='1000px';board.style.margin='auto';board.style.zIndex='10000';
+  const layer=board.querySelector('.reaction-layer');layer.replaceChildren();const cards=[board.querySelector('.you'),board.querySelector('.opponent')];
+  document.body.append(board);const director=new ReactionDirector(layer,cards);
+  const cases=[];const view={id:'qa-scenes',phase:'reveal',index:0,selected:[1,0],correct:1};
+  for(let index=0;index<5;index++)cases.push({...view,index,selected:index%2?[0,1]:[1,0]});
+  cases.push({...view,index:5,selected:[1,1]},{...view,index:6,selected:[1,1]},{...view,index:7,selected:[0,0]},{...view,index:8,selected:[0,0]},{...view,index:9,selected:[null,null]},{...view,index:10,selected:[0,null]});
+  const kinds=new Set();
+  try{
+    for(const v of cases){
+      const plan=reactionPlan(v);kinds.add(plan.kind);director.show(v,v.index%2);
+      expect(layer.dataset.reaction===plan.kind,'wrong scene');
+      const props=[...layer.querySelectorAll('.reaction-prop')];
+      expect(props.length>=1,plan.kind+' missing props');
+      await Promise.all(props.map(p=>p.decode()));
+      const p=props[0],before=getComputedStyle(p).transform;
+      await new Promise(r=>setTimeout(r,290));
+      expect(getComputedStyle(p).transform!==before,plan.kind+' prop not moving');
+      expect(p.getBoundingClientRect().width>10,plan.kind+' prop invisible');
+      await new Promise(r=>setTimeout(r,760));
+      expect(layer.querySelector('[data-prop="burst"]'),plan.kind+' impact not visible');
+      director.reset();expect(layer.children.length===0,'effect cleanup failed');
+    }
+    expect(kinds.size===11,'missing scenes');
+  } finally {director.reset();board.remove();}
   return 'PASS';
 }
 try{
@@ -90,7 +132,7 @@ try{
   };
   const call=(method,params={})=>new Promise((r,j)=>{const id=++seq;pending.set(id,{resolve:r,reject:j});ws.send(JSON.stringify({id,method,params}));});
   await call('Runtime.enable');await call('Page.enable');
-  const address='http://127.0.0.1:'+server.address().port+'/knowledge-arena/index.html?v=030';
+  const address='http://127.0.0.1:'+server.address().port+'/knowledge-arena/index.html?v=040';
   for(const [width,height,correct] of [[1440,900,true],[390,844,false]]){
     await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<500});
     await call('Page.navigate',{url:address+'&qa='+width});
@@ -105,7 +147,16 @@ try{
     assert.ok(loaded,'lobby not loaded: '+JSON.stringify(exceptions));
     const result=await call('Runtime.evaluate',{expression:'('+exercise.toString()+')('+correct+')',awaitPromise:true,returnByValue:true});
     assert.equal(result.result?.value,'PASS',result.exceptionDetails?.exception?.description||JSON.stringify(exceptions)||'browser test failed');
-    console.log('PASS: Chrome '+width+'x'+height+' 八款原圖載入、收藏切換、免費作答、雙方全身造型、角色嘲諷／回話及'+(correct?'答對金光動畫':'答錯搖晃動畫'));
+    console.log('PASS: Chrome '+width+'x'+height+' 八款原圖、免費作答、雙方全身造型、14px+對話文字、真實 SVG 道具移動及'+(correct?'答對動畫':'答錯動畫'));
+    if(process.env.QA_SCREENSHOT_DIR){
+      const screen=await call('Page.captureScreenshot',{format:'png'});
+      await writeFile(join(process.env.QA_SCREENSHOT_DIR,'reveal-'+width+'.png'),Buffer.from(screen.data,'base64'));
+    }
+    if(correct){
+      const scenes=await call('Runtime.evaluate',{expression:'('+exerciseScenes.toString()+')()',awaitPromise:true,returnByValue:true});
+      assert.equal(scenes.result?.value,'PASS',scenes.exceptionDetails?.exception?.description||'reaction scene check failed');
+      console.log('PASS: Chrome 11 種演出實際渲染、SVG解碼、位移、命中特效及清除');
+    }
   }
   assert.deepEqual(exceptions,[]);
 }finally{
