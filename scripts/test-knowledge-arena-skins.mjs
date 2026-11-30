@@ -10,6 +10,9 @@ const migrated=normalizeInventory(base);
 assert.equal(migrated.balance,1000);assert.equal(migrated.wins,3);
 assert.deepEqual(migrated.history,base.history);assert.deepEqual(migrated.transactions,base.transactions);
 assert.deepEqual(migrated.ownedSkins,['classic','scholar']);assert.equal(migrated.equippedSkin,DEFAULT_SKIN);
+const old=normalizeInventory({...base,ownedSkins:['staff','mage','ranger','guardian','shadow','archmage'],equippedSkin:'ranger'});
+assert.equal(old.ownedSkins.length,8);assert.equal(old.equippedSkin,'ranger');assert.equal(old.balance,base.balance);
+assert.equal(getSkin('ranger').name,'考古研究員');
 const purchase=selectSkin(migrated,'ranger');
 assert.ok(purchase.ok&&purchase.purchased);assert.equal(purchase.wallet.balance,640);assert.equal(purchase.wallet.equippedSkin,'ranger');
 assert.equal(base.balance,1000);
@@ -24,6 +27,7 @@ for(const skin of SKINS){
  assert.ok(existsSync(file),skin.id+' asset missing');
  const img=readFileSync(file);
  assert.equal(img.toString('ascii',0,4),'RIFF');assert.equal(img.toString('ascii',8,12),'WEBP');
- if(skin.sheet){assert.equal(img.toString('ascii',12,16),'VP8X');assert.equal(img.readUIntLE(24,3)+1,2400);assert.equal(img.readUIntLE(27,3)+1,240);}
+ assert.equal(skin.sheet,false);assert.match(skin.asset,/^\.\/art\/academy-/);assert.equal(img.toString('ascii',12,16),'VP8X');assert.equal(img.readUIntLE(24,3)+1,400);assert.equal(img.readUIntLE(27,3)+1,512);
+ assert.ok(img[20]&0x10,'skin must preserve transparent alpha');
 }
-console.log('PASS: 八款完整角色素材、六格動作圖尺寸、舊錢包遷移、兩款免費、扣幣解鎖、防重複購買、免費切換、非法造型回退與勝利獎勵');
+console.log('PASS: 八款學術全身角色、透明素材尺寸、舊錢包遷移、兩款免費、扣幣解鎖、防重複購買、免費切換、非法造型回退與勝利獎勵');

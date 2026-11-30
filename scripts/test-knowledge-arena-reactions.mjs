@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {reactionPlan,reactionSpeech,ReactionDirector} from '../knowledge-arena/reactions.mjs';
 import {propNames,propUrl} from '../knowledge-arena/reaction-art.mjs';
@@ -20,7 +21,10 @@ assert.deepEqual(shared([null,null]),new Set(['double-clock']));
 assert.deepEqual(reactionPlan({...view,selected:[null,0]}),{kind:'missed-clock',source:1,target:0});
 assert.deepEqual(reactionPlan({...view,selected:[0,null]}),{kind:'missed-clock',source:0,target:1});
 assert.equal(propNames.length,10);
-for(const name of propNames)assert.match(decodeURIComponent(propUrl(name)),/^data:image\/svg\+xml,<svg xmlns="http:\/\/www.w3.org\/2000\/svg"/);
+for(const name of propNames){
+  const url=propUrl(name);assert.match(url,/^\.\/art\/(fx|ui)-[a-z]+\.webp$/);
+  const bytes=readFileSync('knowledge-arena/'+url);assert.equal(bytes.toString('ascii',8,12),'WEBP');assert.ok(bytes[20]&0x10,'prop must have transparency');
+}
 assert.throws(()=>propUrl('invalid'));
 const layer={dataset:{},replaceChildren(){}};
 const director=new ReactionDirector(layer,[]);

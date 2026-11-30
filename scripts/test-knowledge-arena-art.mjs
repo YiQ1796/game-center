@@ -1,0 +1,29 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {TauntEffects} from '../knowledge-arena/taunt-effects.mjs';
+const root='knowledge-arena/';
+for(const filename of ['index.html','app.mjs','core.mjs','game.css']){
+ const source=readFileSync(root+filename,'utf8');
+ // No browser/OS pictographs. Ordinary arrows and typographic checkmarks are not emojis.
+ assert.doesNotMatch(source,/[\u{1F300}-\u{1FAFF}\u231B\u2694\u26A1\u265F\uFE0F]/u,filename+' contains emoji');
+}
+const icons=['coin','books','quills','cap','dialogue','double','laurel','drop','clock','trophy','handshake','notebook','desk','spark','ink','letter'];
+for(const name of icons){
+ const img=readFileSync(root+'art/ui-'+name+'.webp');
+ assert.equal(img.toString('ascii',0,4),'RIFF');
+ assert.equal(img.toString('ascii',8,12),'WEBP');
+ assert.equal(img.toString('ascii',12,16),'VP8X');
+ assert.equal(img.readUIntLE(24,3)+1,160);
+ assert.equal(img.readUIntLE(27,3)+1,160);
+ assert.ok(img[20]&0x10,'icon alpha missing');
+}
+assert.equal(readFileSync(root+'art/academy-hall.webp').toString('ascii',8,12),'WEBP');
+const layer={dataset:{},replaceChildren(){}};
+const director=new TauntEffects(layer,[]);
+director.sync({id:'game',index:0,phase:'answer'});director.launch(1,0);
+assert.equal(layer.dataset.tauntSeat,'1');
+director.sync({id:'game',index:0,phase:'answer'});
+assert.equal(layer.dataset.tauntSeat,'1');
+director.sync({id:'game',index:0,phase:'reveal'});assert.equal(layer.dataset.tauntSeat,undefined);
+director.launch(0,1);assert.equal(layer.dataset.tauntSeat,'0');director.reset();assert.equal(layer.dataset.tauntSeat,undefined);
+console.log('PASS: 16 illustrated transparent UI assets, reading hall, no OS emoji, taunt sync/cleanup');

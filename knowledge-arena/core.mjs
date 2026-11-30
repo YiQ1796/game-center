@@ -1,12 +1,12 @@
 import { QUESTIONS } from './questions.mjs?v=020';
-import {normalizeSkin} from './skins.mjs?v=030';
-export const BUILD='KA-040';
+import {normalizeSkin} from './skins.mjs?v=050';
+export const BUILD='KA-050';
 export const PROTOCOL='sanmao-knowledge-v3';
 export const ROUND_COUNT=8;
 export const ANSWER_MS=10000;
 export const REVEAL_MS=3000;
 export const STAGES=Object.freeze([
-  Object.freeze({id:'arena',name:'猴三毛・腦力擂台',fee:0,icon:'🍌',subtitle:'知識對決',accuracy:0.65})
+  Object.freeze({id:'arena',name:'猴三毛・腦力擂台',fee:0,icon:'coin',subtitle:'知識對決',accuracy:0.65})
 ]);
 export const stageById=()=>STAGES[0];
 export const validRoomCode=code=>/^\d{6}$/.test(String(code));

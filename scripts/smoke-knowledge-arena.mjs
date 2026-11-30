@@ -31,17 +31,22 @@ async function exercise(expectCorrect){
     do{if(test())return;await new Promise(r=>setTimeout(r,35));}while(performance.now()<deadline);
     throw Error(msg);
   };
-  const {SKINS}=await import('./skins.mjs?v=030');
+  const {SKINS}=await import('./skins.mjs?v=050');
   const {QUESTIONS}=await import('./questions.mjs?v=020');
   expect(SKINS.length===8,'skin catalogue missing');
   expect(el('skin-list').children.length===8,'shop does not show all eight skins');
   await Promise.all(SKINS.map(async skin=>{
     const img=new Image();img.src=new URL(skin.asset,location.href).href;await img.decode();
     expect(img.naturalWidth>0&&img.naturalHeight>0,'missing '+skin.id);
-    if(skin.sheet)expect(img.naturalWidth===2400&&img.naturalHeight===240,'wrong sprite sheet size');
+    expect(!skin.sheet&&img.naturalWidth===400&&img.naturalHeight===512,'academic portrait must be a complete image');
   }));
+  const images=[...document.querySelectorAll('img.game-icon')];
+  await Promise.all(images.map(img=>img.decode()));
+  expect(images.length>=6&&images.every(i=>i.naturalWidth===160),'illustrated UI icons not rendered');
+  const bg=new Image();bg.src='./art/academy-hall.webp';await bg.decode();
+  expect(bg.naturalWidth===1600&&getComputedStyle(document.body).backgroundImage.includes('academy-hall.webp'),'reading hall background missing');
   const button=document.querySelector('[data-skin-action="ranger"]');if(!button.disabled)button.click();
-  expect(el('current-skin').textContent==='森之神射手','skin switch failed');
+  expect(el('current-skin').textContent==='考古研究員','skin switch failed');
   const balance=el('coins').textContent;
   expect(el('win-reward').textContent.includes('+40'),'free-play reward missing');
   el('bot').click();
@@ -49,8 +54,8 @@ async function exercise(expectCorrect){
   expect(el('coins').textContent===balance,'admission charged');
   const art=id=>el(id).querySelector('.battle-costume'),bubble=id=>el(id).querySelector('.avatar-speech');
   expect(art('p0').dataset.skin==='ranger'&&art('p1').dataset.skin==='scholar','two actual skins not shown');
-  expect(getComputedStyle(art('p0')).backgroundImage.includes('ranger-regalia2.webp'),'wrong character illustration');
-  expect(getComputedStyle(art('p0')).backgroundSize==='600% 100%','sheet was not cropped to one pose');
+  expect(getComputedStyle(art('p0')).backgroundImage.includes('academy-archaeologist.webp'),'wrong character illustration');
+  expect(getComputedStyle(art('p0')).backgroundSize==='contain','full-body portrait cropped');
   for(const id of ['p0','p1']){
     const r=art(id).getBoundingClientRect();expect(r.width>=50&&r.height>=35&&r.left>=-1&&r.right<=innerWidth+1,'costume not visible on screen');
     expect(bubble(id).textContent.length>0,'no character speech');
@@ -60,6 +65,13 @@ async function exercise(expectCorrect){
   expect(el('question-card').getBoundingClientRect().right<=innerWidth+1,'question card extends beyond screen');
   el('taunt').click();
   expect(bubble('p0').classList.contains('taunting'),'taunt did not emanate from player');
+  const ticket=el('taunt-layer').querySelector('.taunt-ticket');
+  expect(!!ticket,'taunt must create illustrated ticket');
+  await ticket.decode();
+  const start=getComputedStyle(ticket).transform;
+  await new Promise(r=>setTimeout(r,210));
+  expect(ticket.naturalWidth===160&&start!==getComputedStyle(ticket).transform,'taunt ticket did not move');
+  expect(getComputedStyle(bubble('p0')).animationName.includes('taunt-bubble'),'comic speech effect missing');
   const prompt=el('question-body').textContent,correct=QUESTIONS.find(q=>q.prompt===prompt).answer;
   const options=[...el('options').children],choice=options.find(b=>expectCorrect?b.querySelector('.option-text').textContent===correct:b.querySelector('.option-text').textContent!==correct);
   choice.click();
@@ -78,13 +90,13 @@ async function exercise(expectCorrect){
   const before=getComputedStyle(prop).transform;
   await new Promise(r=>setTimeout(r,260));
   expect(getComputedStyle(prop).transform!==before,'prop did not physically move');
-  expect(prop.naturalWidth>0,'prop SVG did not decode');
+  expect(prop.naturalWidth>0,'prop artwork did not decode');
   return 'PASS';
 }
 async function exerciseScenes(){
   const el=id=>document.getElementById(id);
   const expect=(value,msg)=>{if(!value)throw Error(msg);};
-  const {ReactionDirector,reactionPlan}=await import('./reactions.mjs?v=040');
+  const {ReactionDirector,reactionPlan}=await import('./reactions.mjs?v=050');
   // Move an isolated pair of scorecard clones, so the live timer cannot erase test scenes.
   const board=el('scoreboard').cloneNode(true);board.removeAttribute('id');
   board.style.position='fixed';board.style.top='120px';board.style.left='8px';board.style.right='8px';board.style.maxWidth='1000px';board.style.margin='auto';board.style.zIndex='10000';
@@ -132,7 +144,7 @@ try{
   };
   const call=(method,params={})=>new Promise((r,j)=>{const id=++seq;pending.set(id,{resolve:r,reject:j});ws.send(JSON.stringify({id,method,params}));});
   await call('Runtime.enable');await call('Page.enable');
-  const address='http://127.0.0.1:'+server.address().port+'/knowledge-arena/index.html?v=040';
+  const address='http://127.0.0.1:'+server.address().port+'/knowledge-arena/index.html?v=050';
   for(const [width,height,correct] of [[1440,900,true],[390,844,false]]){
     await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<500});
     await call('Page.navigate',{url:address+'&qa='+width});
@@ -147,7 +159,7 @@ try{
     assert.ok(loaded,'lobby not loaded: '+JSON.stringify(exceptions));
     const result=await call('Runtime.evaluate',{expression:'('+exercise.toString()+')('+correct+')',awaitPromise:true,returnByValue:true});
     assert.equal(result.result?.value,'PASS',result.exceptionDetails?.exception?.description||JSON.stringify(exceptions)||'browser test failed');
-    console.log('PASS: Chrome '+width+'x'+height+' 八款原圖、免費作答、雙方全身造型、14px+對話文字、真實 SVG 道具移動及'+(correct?'答對動畫':'答錯動畫'));
+    console.log('PASS: Chrome '+width+'x'+height+' 八款原圖、免費作答、雙方全身造型、學院造型、背景與插畫圖示、嘲諷票券移動、真實道具移動及'+(correct?'答對動畫':'答錯動畫'));
     if(process.env.QA_SCREENSHOT_DIR){
       const screen=await call('Page.captureScreenshot',{format:'png'});
       await writeFile(join(process.env.QA_SCREENSHOT_DIR,'reveal-'+width+'.png'),Buffer.from(screen.data,'base64'));
@@ -155,7 +167,7 @@ try{
     if(correct){
       const scenes=await call('Runtime.evaluate',{expression:'('+exerciseScenes.toString()+')()',awaitPromise:true,returnByValue:true});
       assert.equal(scenes.result?.value,'PASS',scenes.exceptionDetails?.exception?.description||'reaction scene check failed');
-      console.log('PASS: Chrome 11 種演出實際渲染、SVG解碼、位移、命中特效及清除');
+      console.log('PASS: Chrome 11 種演出實際渲染、插畫解碼、位移、命中特效及清除');
       const exit=await call('Runtime.evaluate',{expression:"window.confirm=()=>true;document.getElementById('quit').click();!document.getElementById('lobby').hidden",returnByValue:true});
       assert.equal(exit.result.value,true,'desktop match did not exit before mobile test');
     }

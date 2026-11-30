@@ -1,15 +1,15 @@
-// Collectible costumes use complete, existing illustrations, never clothing overlays.
-// Orchard art sheets are 6 frames of 400 x 240; show the first full-body pose.
-const entry=(id,name,rarity,price,asset,sheet=false)=>Object.freeze({id,name,rarity,price,asset,sheet});
+// Preserve historical IDs and prices so every owned skin and equipped selection migrates
+// without charging players again. Every asset is a newly illustrated full-body costume.
+const entry=(id,name,rarity,price,asset)=>Object.freeze({id,name,rarity,price,asset,sheet:false});
 export const SKINS=Object.freeze([
-  entry('classic','經典猴三毛','初始造型',0,'./sanmao-full-body.webp'),
-  entry('scholar','學者猴三毛','初始造型',0,'./scholar-sanmao.webp'),
-  entry('staff','金箍勇者','稀有',160,'../orchard-survival/art/king-regalia2.webp',true),
-  entry('mage','香蕉魔法師','稀有',240,'../orchard-survival/art/mage-poses1.webp',true),
-  entry('ranger','森之神射手','史詩',360,'../orchard-survival/art/ranger-regalia2.webp',true),
-  entry('guardian','金甲守護神','史詩',480,'../orchard-survival/art/guardian-regalia3.webp',true),
-  entry('shadow','暗夜行者','傳說',600,'../orchard-survival/art/shadow-regalia3.webp',true),
-  entry('archmage','曜金大法師','傳說',800,'../orchard-survival/art/archmage-regalia3.webp',true)
+  entry('classic','書童猴三毛','初始學員',0,'./art/academy-bookworm.webp'),
+  entry('scholar','翰林學士','初始學員',0,'./art/academy-scholar.webp'),
+  entry('staff','天文觀測員','研習造型',160,'./art/academy-astronomer.webp'),
+  entry('mage','自然博物學家','研習造型',240,'./art/academy-naturalist.webp'),
+  entry('ranger','考古研究員','專題學者',360,'./art/academy-archaeologist.webp'),
+  entry('guardian','理化研究員','專題學者',480,'./art/academy-scientist.webp'),
+  entry('shadow','文史教授','榮譽學者',600,'./art/academy-historian.webp'),
+  entry('archmage','榮譽院士','榮譽學者',800,'./art/academy-fellow.webp')
 ]);
 export const DEFAULT_SKIN='scholar';
 export const WIN_REWARD=40;

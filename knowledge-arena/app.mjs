@@ -1,10 +1,19 @@
-import {BUILD,PROTOCOL,STAGES,ROUND_COUNT,ANSWER_MS,TOTAL_QUESTIONS,normalizeSeen,rememberQuestions,encodeSeen,decodeSeen,stageById,validRoomCode,cleanName,streakMultiplier,createMatch,advance,submitAnswer,publicView} from './core.mjs?v=040';
-import {ReactionDirector,reactionSpeech} from './reactions.mjs?v=040';
-import {SKINS,DEFAULT_SKIN,WIN_REWARD,getSkin,normalizeSkin,normalizeInventory,selectSkin,resultReward} from './skins.mjs?v=030';
+import {BUILD,PROTOCOL,STAGES,ROUND_COUNT,ANSWER_MS,TOTAL_QUESTIONS,normalizeSeen,rememberQuestions,encodeSeen,decodeSeen,stageById,validRoomCode,cleanName,streakMultiplier,createMatch,advance,submitAnswer,publicView} from './core.mjs?v=050';
+import {ReactionDirector,reactionSpeech} from './reactions.mjs?v=050';
+import {SKINS,DEFAULT_SKIN,WIN_REWARD,getSkin,normalizeSkin,normalizeInventory,selectSkin,resultReward} from './skins.mjs?v=050';
+import {preloadReactionArt} from './reaction-art.mjs?v=050';
+import {TauntEffects} from './taunt-effects.mjs?v=050';
 import {PeerRoom} from './peer-room.mjs';
 
+const preloadedProps=preloadReactionArt();
 const $=id=>document.getElementById(id);
 const e=(tag,cls,text)=>{const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;return node;};
+const uiIcon=(name,extra='')=>{
+  const img=e('img','game-icon'+(extra?' '+extra:''));
+  img.src='./art/ui-'+name+'.webp';img.alt='';img.draggable=false;img.setAttribute('aria-hidden','true');
+  return img;
+};
+function iconText(node,name,text){node.replaceChildren(uiIcon(name),e('span','',text));return node;}
 const fmt=n=>Number(n||0).toLocaleString('zh-TW');
 const setHidden=(id,hidden)=>$(id).hidden=hidden;
 const now=()=>Date.now();
@@ -12,7 +21,7 @@ const uid=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toStrin
 const roomId=()=>String(crypto.getRandomValues(new Uint32Array(1))[0]%1000000).padStart(6,'0');
 const NAME_KEY='sanmao:knowledge:profile:v1',SESSION_KEY='sanmao:knowledge:room:v3',WALLET_KEY='sanmao:knowledge:wallet:v1',SEEN_KEY='sanmao:knowledge:seen:v2';
 const randomNames=['疾風的香蕉皮','冷靜的地瓜球','不想讀書的天才','暴走的猴頭菇','全靠直覺的王者','宇宙第一猜題員','有點聰明的豬','斷線的腦細胞','答非所問的勇者','香蕉研究博士','考試只寫名字','過期的知識王'];
-const taunts=['你的腦袋是不是還在載入？','香蕉都熟了，你答了沒？','這手速，我去泡杯茶都來得及。','我閉著眼都不一定答得對，你居然答對了！','知識是力量，亂猜是勇氣。','不要慌，下一題還能翻盤！','這題你會嗎？不會我也不會。','別急，香蕉幣先交給我保管。'];
+const taunts=['這題要我幫你翻課本嗎？','同學，香蕉都熟了！','你的腦袋還在放假嗎？','好膽識！答案靠直覺。','要不...先去補個習？','別慌，下一題才是考驗！','這題可是必考題喔！','準備好接收我的學問了嗎？'];
 const pick=list=>list[Math.floor(Math.random()*list.length)];
 function read(storage,key,fallback){try{return JSON.parse(window[storage].getItem(key))??fallback;}catch{return fallback;}}
 function write(storage,key,value){try{if(value===null)window[storage].removeItem(key);else window[storage].setItem(key,JSON.stringify(value));return true;}catch{return false;}}
@@ -59,6 +68,7 @@ let roomStatus='',match=null,view=null,clockOffset=0,botPlan=null,lastRenderKey=
 let lastSeenView='',tauntAt=0,remoteTauntAt=0,botTauntDue=0,lastStateAt=0,lastHeartbeat=0,hostAlive=true,receivedLobby=null;
 let speeches=[null,null],speechNodes=[null,null];
 const reactions=new ReactionDirector($('reaction-layer'),[$('p0'),$('p1')]);
+const tauntEffects=new TauntEffects($('taunt-layer'),[$('p0'),$('p1')]);
 const session=()=>({
   mode,stageId,roomCode,role,hostName,guestName,hostSkin,guestSkin,guestToken,token,guestReady,guestSeenIds,match:role==='host'||mode==='bot'?match:null,botPlan});
 function persist(){write('sessionStorage',SESSION_KEY,mode==='lobby'?null:session());}
@@ -96,8 +106,10 @@ function renderCollection(){
     const card=e('article','skin-card'+(active?' equipped':''));card.dataset.skin=skin.id;
     const visual=e('div','skin-visual');visual.append(e('span','skin-rarity',skin.rarity),costumeArt(skin.id,'collection-costume'));
     const title=e('h3','skin-title',skin.name);
-    const label=e('small','skin-description',active?'目前出戰造型':owned?'已收藏・免費切換':'🍌 '+fmt(skin.price)+' 香蕉幣');
-    const btn=e('button','button '+(owned?'secondary':'gold'),active?'✓ 已穿戴':owned?'穿戴':'解鎖並穿戴');
+    const label=e('small','skin-description');
+    if(active||owned)label.textContent=active?'目前出戰造型':'已收藏・免費切換';
+    else iconText(label,'coin',fmt(skin.price)+' 香蕉幣');
+    const btn=e('button','button '+(owned?'secondary':'gold'),active?'已穿戴':owned?'穿戴':'解鎖並穿戴');
     btn.dataset.skinAction=skin.id;btn.disabled=active||(!owned&&wallet.balance<skin.price);
     if(!owned&&wallet.balance<skin.price)label.textContent='還差 '+fmt(skin.price-wallet.balance)+' 香蕉幣';
     btn.onclick=()=>{
@@ -112,14 +124,14 @@ function renderCollection(){
 }
 function renderArena(){
   $('bank-count').textContent=fmt(TOTAL_QUESTIONS)+' 題';
-  $('win-reward').textContent='🍌 +'+WIN_REWARD;
+  iconText($('win-reward'),'coin','+'+WIN_REWARD);
 }
 function setScreen(screen){
   for(const id of ['lobby','room','arena','result'])setHidden(id,id!==screen);
   setHidden('hero',screen!=='lobby');setHidden('history-panel',screen!=='lobby');setHidden('collection-panel',screen!=='lobby');
 }
 function lobby(){
-  reactions.reset();
+  reactions.reset();tauntEffects.reset();
   transport?.close();transport=null;hostConnection=null;mode='lobby';role=null;match=null;view=null;botPlan=null;guestToken=null;token=null;guestName='';guestReady=false;guestConnected=false;guestSeenIds=[];hostSkin=DEFAULT_SKIN;guestSkin=DEFAULT_SKIN;receivedLobby=null;pendingAnswer=null;speeches=[null,null];speechNodes=[null,null];botTauntDue=0;
   lastRenderKey='';lastStateAt=0;hostAlive=true;roomStatus='';persist();setScreen('lobby');refreshWallet();renderArena();renderWallet();
 }
@@ -137,7 +149,7 @@ function broadcast(){
 function hostSync(){persist();view=publicView(match,0);if(view)applyView(view,0);else renderRoom();broadcast();}
 function roomSeat(id,name,label,ready,skinId){
   const node=$(id);node.replaceChildren();node.className='seat'+(name?' occupied':'');
-  node.append(name?costumeArt(skinId,'seat-costume'):e('div','seat-avatar','○'),e('div','seat-name',name||'等待玩家加入'),e('div','seat-status',name?label+(ready?' · 已準備':'')+' · '+getSkin(skinId).name:'空座位'));
+  node.append(name?costumeArt(skinId,'seat-costume'):iconText(e('div','seat-avatar'),'desk',''),e('div','seat-name',name||'等待玩家加入'),e('div','seat-status',name?label+(ready?' · 已準備':'')+' · '+getSkin(skinId).name:'空座位'));
 }
 function renderRoom(){
   setScreen('room');
@@ -145,7 +157,7 @@ function renderRoom(){
   $('room-code').textContent=roomCode;$('connection-status').textContent=roomStatus||'等待好友連線…';
   roomSeat('seat0',info.hostName,role==='host'?'你・房主':'房主',false,info.hostSkin);
   roomSeat('seat1',info.guestName,role==='guest'?'你・挑戰者':info.guestConnected?'已入座':'暫時離線',info.guestReady,info.guestSkin);
-  $('room-stage').textContent=stageById(info.stageId).name;$('room-reward').textContent='免費對戰　｜　勝利獲得 🍌 '+WIN_REWARD+' 香蕉幣';
+  $('room-stage').textContent=stageById(info.stageId).name;$('room-reward').replaceChildren(e('span','','免費對戰　｜　勝利獲得 '),uiIcon('coin'),e('span','',WIN_REWARD+' 香蕉幣'));
   $('ready').textContent=role==='host'?'開始對戰':info.guestReady?'取消準備':'準備好了';
   $('ready').disabled=role==='host'?(!info.guestConnected||!info.guestReady||!hostConnection):(!receivedLobby||!hostAlive);
   setHidden('reconnect',role!=='guest'||hostAlive);
@@ -230,7 +242,7 @@ function startHostMatch(){
 function startBot(){
   refreshWallet();
   const id=uid();
-  mode='bot';role=null;match=createMatch({id,stageId,names:[nickname(),'學者猴三毛'],skins:[wallet.equippedSkin,DEFAULT_SKIN],seenIds:currentSeen()});remember(match.deck.map(q=>q.id));
+  mode='bot';role=null;match=createMatch({id,stageId,names:[nickname(),'翰林學士'],skins:[wallet.equippedSkin,DEFAULT_SKIN],seenIds:currentSeen()});remember(match.deck.map(q=>q.id));
   view=publicView(match,0);botPlan=null;lastRenderKey='';speeches=[null,null];botTauntDue=0;persist();applyView(view,0);
 }
 function planBot(){
@@ -296,6 +308,7 @@ function showTaunt(seat,message){
   if(!view||view.phase==='finished')return;
   speeches[seat]={id:view.id,phase:view.phase,index:view.index,message,until:now()+3000};
   renderSpeeches(view);
+  tauntEffects.launch(seat,role==='guest'?1:0);
 }
 function renderSpeeches(v){
   for(const seat of [0,1]){
@@ -318,17 +331,17 @@ function playerCard(id,v,seat,localSeat){
   if(correct){
     const burst=e('div','avatar-effects answer-sparks'+(v.streaks[seat]>1?' combo-sparks':''));
     burst.setAttribute('aria-hidden','true');
-    for(let i=0;i<5;i++)burst.append(e('i','spark-'+i,i%2===0?'✦':'✧'));
+    for(let i=0;i<5;i++)burst.append(uiIcon('spark','spark-'+i));
     pedestal.append(burst);
   }else if(state==='wrong'||state==='timeout'){
-    const miss=e('span','answer-miss',state==='timeout'?'⌛':'💧');miss.setAttribute('aria-hidden','true');pedestal.append(miss);
+    const miss=uiIcon(state==='timeout'?'clock':'drop','answer-miss');pedestal.append(miss);
   }
   pedestal.append(art,e('span','pose-status'+(correct?' good':''),labels[state]));
   const character=e('div','battle-character');character.append(speech,pedestal);
   stats.append(e('div','player-label',seat===localSeat?'你的分數':mode==='bot'?'電腦關主':'好友對手'),
     e('div','score-name',v.names[seat]),e('div','skin-caption',skin.name),e('div','score-number',fmt(v.scores[seat])));
   const detail=e('div','score-detail');detail.append(e('span','','答對 '+v.correctCounts[seat]+' 題'));
-  if(v.streaks[seat]>1)detail.append(e('span','streak','🔥 '+v.streaks[seat]+' 連答 ×'+streakMultiplier(v.streaks[seat]).toFixed(2)));
+  if(v.streaks[seat]>1)detail.append(iconText(e('span','streak'),'laurel',v.streaks[seat]+' 連答 ×'+streakMultiplier(v.streaks[seat]).toFixed(2)));
   stats.append(detail);if(revealed&&v.gain[seat])stats.append(e('div','score-gain','+'+fmt(v.gain[seat])));
   node.append(character,stats);
 }
@@ -350,7 +363,7 @@ function renderBattle(v,seat,force=false){
   $('battle-mode').textContent=mode==='bot'?'SOLO CHALLENGE / 關主挑戰':'LIVE BATTLE / 好友對戰';
   $('battle-stage').textContent=stageById(v.stageId).name;$('round-number').textContent='第 '+(v.index+1)+' / '+ROUND_COUNT+' 題';
   const dots=$('round-dots');dots.replaceChildren();for(let i=0;i<ROUND_COUNT;i++)dots.append(e('span','dot '+(i<v.index?'done':i===v.index?'current':'')));
-  playerCard('p0',v,seat,seat);playerCard('p1',v,1-seat,seat);renderSpeeches(v);reactions.show(v,seat);
+  tauntEffects.sync(v);playerCard('p0',v,seat,seat);playerCard('p1',v,1-seat,seat);renderSpeeches(v);reactions.show(v,seat);
   setHidden('special',v.index!==ROUND_COUNT-1);setHidden('arena-reconnect',role!=='guest'||hostAlive);
   $('category').textContent=v.category;const body=$('question-body');const options=$('options');const feedback=$('answer-feedback');body.replaceChildren();options.replaceChildren();feedback.replaceChildren();
     body.textContent=v.prompt;
@@ -388,11 +401,13 @@ function answer(choice){
   }
 }
 function renderResult(v,seat){
-  reactions.reset();
+  reactions.reset();tauntEffects.reset();
   const key='result:'+v.id+':'+v.revision;if(lastRenderKey===key)return;lastRenderKey=key;
   setScreen('result');const node=$('result');node.replaceChildren();
   const win=v.winner===seat,draw=v.winner===-1,result=draw?'平手！':win?'你是本場知識霸主！':'關主席下次再見！';
-  const banner=e('div','result-banner '+(win?'win':''));banner.append(e('div','result-medal',win?'🏆':draw?'🤝':'🍌'),e('h2','',result),e('p','',win?'本局獲得 🍌 '+WIN_REWARD+' 香蕉幣':draw?'平手・不扣香蕉幣':'再接再厲！本局不扣香蕉幣'));
+  const banner=e('div','result-banner '+(win?'win':''));const medal=e('div','result-medal');medal.append(uiIcon(win?'trophy':draw?'handshake':'notebook'));
+  const reward=e('p','');if(win)reward.append(e('span','','本局獲得 '),uiIcon('coin'),e('span','',WIN_REWARD+' 香蕉幣'));else reward.textContent=draw?'平手・不扣香蕉幣':'再接再厲！本局不扣香蕉幣';
+  banner.append(medal,e('h2','',result),reward);
   node.append(banner);
   const scores=e('div','result-scores');for(const s of [seat,1-seat]){
     const c=e('div','result-score');c.append(costumeArt(v.skins?.[s],'result-costume'),e('small','',v.names[s]+' · '+getSkin(v.skins?.[s]).name),e('strong','',fmt(v.scores[s])),e('small','','答對 '+v.correctCounts[s]+'/8 · 最高 '+v.bestStreaks[s]+' 連答'));scores.append(c);
@@ -429,7 +444,7 @@ $('reconnect').onclick=()=>{transport?.reconnect();roomStatus='正在重新連�
 $('arena-reconnect').onclick=()=>{transport?.reconnect();roomStatus='正在重新連線…';if(view)renderBattle(view,1,true);};
 $('leave-room').onclick=leave;$('quit').onclick=leave;
 $('copy-code').onclick=async()=>{
-  const url=new URL(location.href);url.searchParams.set('room',roomCode);url.searchParams.set('v','040');
+  const url=new URL(location.href);url.searchParams.set('room',roomCode);url.searchParams.set('v','050');
   try{await navigator.clipboard.writeText(url.href);notice('已複製邀請連結，傳給好友即可。');}
   catch{notice('邀請房號：'+roomCode+'（此瀏覽器無法使用剪貼簿）');}
 };

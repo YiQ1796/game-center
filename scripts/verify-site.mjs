@@ -20,7 +20,7 @@ const expected = new Map([
   ['stack-battle', 'https://yiq1796.github.io/game-center/stack-battle/'],
   ['mystery-duo', 'https://yiq1796.github.io/game-center/mystery-duo/'],
   ['orchard-survival', 'https://yiq1796.github.io/game-center/orchard-survival/'],
-  ['knowledge-arena', 'https://yiq1796.github.io/game-center/knowledge-arena/?v=040'],
+  ['knowledge-arena', 'https://yiq1796.github.io/game-center/knowledge-arena/?v=050'],
 ]);
 assert.equal(games.length, expected.size, 'Expected one card per game');
 const approvedGames = new Set(['big-two', 'rummikub', 'one-a-two-b']);
@@ -64,10 +64,10 @@ for (const game of games) {
     assert.equal(game.status, 'beta');
     assert.equal(game.image, 'knowledge-arena/knowledge-cover.webp');
     assert.ok(existsSync(resolve(root,game.image)));
-    assert.ok(existsSync(resolve(root,'knowledge-arena/scholar-sanmao.webp')));
-    assert.match(read('knowledge-arena/index.html'), /KA-040/);
-    assert.equal(JSON.parse(read('knowledge-arena/build-info.json')).build,'KA-040');
-    for(const file of ['app.mjs','core.mjs','reactions.mjs','reaction-art.mjs','skins.mjs','questions.mjs','question-bank.mjs','question-data.mjs','peer-room.mjs','relay-transport.mjs']) execFileSync(process.execPath,['--check',resolve(root,'knowledge-arena',file)]);
+    assert.ok(existsSync(resolve(root,'knowledge-arena/art/academy-scholar.webp')));
+    assert.match(read('knowledge-arena/index.html'), /KA-050/);
+    assert.equal(JSON.parse(read('knowledge-arena/build-info.json')).build,'KA-050');
+    for(const file of ['app.mjs','core.mjs','reactions.mjs','reaction-art.mjs','taunt-effects.mjs','skins.mjs','questions.mjs','question-bank.mjs','question-data.mjs','peer-room.mjs','relay-transport.mjs']) execFileSync(process.execPath,['--check',resolve(root,'knowledge-arena',file)]);
   } else if (game.id === 'stack-battle') {
     assert.equal(game.status, 'beta');
     assert.equal(game.name, '方塊派對');
@@ -82,7 +82,7 @@ for (const game of games) {
 }
 assert.match(html, /猴三毛遊戲中心/);
 assert.match(html, /https:\/\/yiq1796\.github\.io\/game-center\//);
-assert.match(html, /V0\.13\.0/);
+assert.match(html, /V0\.14\.0/);
 assert.ok(!html.includes('utm_source='), 'Do not include tracking parameters');
 const styleSource = read('assets/site.css');
 const uiSource = read('assets/site.js');
@@ -109,6 +109,7 @@ execFileSync(process.execPath, [resolve(root,'scripts/test-knowledge-arena-skins
 execFileSync(process.execPath, [resolve(root,'scripts/test-knowledge-arena-core.mjs')], {cwd:root,stdio:'inherit'});
 execFileSync(process.execPath, ['--experimental-vm-modules',resolve(root,'scripts/test-knowledge-arena-duel.mjs')], {cwd:root,stdio:'inherit'});
 execFileSync(process.execPath, [resolve(root,'scripts/test-knowledge-arena-reactions.mjs')], {cwd:root,stdio:'inherit'});
+execFileSync(process.execPath, [resolve(root,'scripts/test-knowledge-arena-art.mjs')], {cwd:root,stdio:'inherit'});
 await import('./smoke-knowledge-arena.mjs');
 await import('./verify-one-a-two-b.mjs');
 execFileSync(process.execPath, ['--test', resolve(root, 'scripts/test-stack-battle.mjs')], { stdio: 'inherit' });

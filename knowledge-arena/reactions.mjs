@@ -1,4 +1,4 @@
-import {propUrl} from './reaction-art.mjs?v=040';
+import {propUrl} from './reaction-art.mjs?v=050';
 
 const duelKinds=['banana-toss','pan-drop','paper-flight','book-bonk','peel-slip'];
 const lines={
