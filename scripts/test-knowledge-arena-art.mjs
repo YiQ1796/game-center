@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {TAUNT_PROPS,tauntPropUrl} from '../knowledge-arena/taunt-props.mjs';
+import {streakLevel} from '../knowledge-arena/victory-effects.mjs';
 import {TauntEffects} from '../knowledge-arena/taunt-effects.mjs';
 const root='knowledge-arena/';
 for(const filename of ['index.html','app.mjs','core.mjs','game.css']){
@@ -30,3 +32,9 @@ console.log('PASS: 16 illustrated transparent UI assets, reading hall, no OS emo
 
 for(const filename of ['engraved-corner','verdict-correct','verdict-wrong','verdict-timeout']) assert.match(readFileSync(root+'art/'+filename+'.svg','utf8'),/<svg[^>]+viewBox=/);
 console.log('PASS: locally authored vector O/X/clock seals and hand-engraved frame ornament');
+
+assert.equal(TAUNT_PROPS.length,8);assert.equal(new Set(TAUNT_PROPS.map(p=>p.id)).size,8);
+for(const prop of TAUNT_PROPS){assert.ok(prop.label&&prop.line&&prop.reply&&prop.hit);assert.match(readFileSync(root+tauntPropUrl(prop),'utf8'),/<svg[^>]+viewBox=/);}
+assert.match(readFileSync(root+'art/combo-flame.svg','utf8'),/<svg[^>]+viewBox=/);
+assert.deepEqual([0,1,2,3,4,5,6,7,8].map(streakLevel),[0,1,2,3,3,4,4,4,4]);
+console.log('PASS: eight locally authored SVG taunt props and four progressively stronger combo tiers');

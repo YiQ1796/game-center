@@ -69,7 +69,7 @@ assert.equal(host.nodes.coins.textContent,'640');assert.equal(host.nodes['curren
 choose(host,'classic').onclick();assert.equal(host.nodes.coins.textContent,'640');
 choose(host,'ranger').onclick();assert.equal(host.nodes.coins.textContent,'640');
 assert.equal(host.nodes['current-skin'].textContent,'考古研究員');
-assert.match(host.nodes['bank-count'].textContent,/2,008/);
+assert.match(host.nodes['bank-count'].textContent,/2,508/);
 host.nodes.nickname.value='房主';guest.nodes.nickname.value='挑戰者';
 await host.click('host');await drain();const code=host.nodes['room-code'].textContent;assert.match(code,/^\d{6}$/);
 guest.nodes['room-input'].value=code;await guest.click('join');await drain();
@@ -118,6 +118,12 @@ for(let i=0;i<8;i++){
  assert.ok(findClass(host.nodes.options.children[b],'verdict-wrong'));
  assert.ok(findClass(host.nodes.options.children[a],'self-tag'));
  assert.ok(findClass(host.nodes.options.children[b],'rival-tag'));
+ const streak=i===0?1:i<3?0:i-2;
+ const expectedLevel=streak>=5?4:streak>=3?3:streak;
+ assert.equal(host.nodes.p0.dataset.comboLevel,String(expectedLevel));
+ assert.equal(currentGuest.nodes.p1.dataset.comboLevel,String(expectedLevel));
+ assert.equal(Boolean(findClass(host.nodes.p0,'victory-aura')),hostCorrect);
+ if(streak>=2)assert.ok(findClass(host.nodes.p0,'victory-flame'));
  assert.equal(host.nodes['timer-text'].textContent,'答案揭曉');
  assert.equal(currentGuest.nodes['timer-text'].textContent,'答案揭曉');
  assert.ok(findClass(currentGuest.nodes['answer-feedback'],'verdict-wrong'));

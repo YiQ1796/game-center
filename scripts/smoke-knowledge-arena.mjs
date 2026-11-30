@@ -33,10 +33,10 @@ async function exercise(expectCorrect){
     throw Error(msg);
   };
   const {SKINS}=await import('./skins.mjs?v=070');
-  const {QUESTIONS}=await import('./questions.mjs?v=060');
+  const {QUESTIONS}=await import('./questions.mjs?v=090');
   expect(SKINS.length===8,'skin catalogue missing');
-  expect(QUESTIONS.length===2008&&el('bank-count').textContent==='2,008 題','expanded bank not loaded');
-  expect(el('category-count').textContent.startsWith('34'),'new categories not loaded');
+  expect(QUESTIONS.length===2508&&el('bank-count').textContent==='2,508 題','expanded bank not loaded');
+  expect(el('category-count').textContent.startsWith('59'),'new categories not loaded');
   expect(el('skin-list').children.length===8,'shop does not show all eight skins');
   await Promise.all(SKINS.map(async skin=>{
     const img=new Image();img.src=new URL(skin.asset,location.href).href;await img.decode();
@@ -69,15 +69,23 @@ async function exercise(expectCorrect){
   expect(el('question-card').getBoundingClientRect().right<=innerWidth+1,'question card extends beyond screen');
   el('taunt').click();
   expect(bubble('p0').classList.contains('taunting'),'taunt did not emanate from player');
-  const ticket=el('taunt-layer').querySelector('.taunt-ticket');
-  expect(!!ticket,'taunt must create illustrated ticket');
-  await ticket.decode();
-  const start=getComputedStyle(ticket).transform;
+  const layerBefore=el('taunt-layer');
+  const projectile=layerBefore.querySelector('.taunt-projectile');
+  expect(!!projectile,'taunt must create an illustrated projectile');
+  expect(!projectile.src.includes('letter'),'legacy letter projectile remains');
+  await projectile.decode();
+  const start=getComputedStyle(projectile).transform;
+  await until(()=>art('p0').querySelector('canvas')&&art('p1').querySelector('canvas'),'both taunt rigs not active',900);
   await new Promise(r=>setTimeout(r,210));
-  expect(ticket.naturalWidth===160&&start!==getComputedStyle(ticket).transform,'taunt ticket did not move');
+  expect(projectile.naturalWidth>0&&start!==getComputedStyle(projectile).transform,'taunt projectile did not move');
+  expect(projectile.dataset.releaseMs==='480'&&projectile.dataset.hitMs==='1170','taunt timing not aligned with joints');
   expect(getComputedStyle(bubble('p0')).animationName.includes('taunt-bubble'),'comic speech effect missing');
+  await until(()=>layerBefore.dataset.hit==='true','taunt never contacted the opponent',2300);
+  expect(art('p1').classList.contains('taunt-hit-flash')&&art('p1').dataset.motion==='bookHit','receiver has no hit reaction');
+  expect(layerBefore.querySelectorAll('.taunt-hit-burst i').length===12,'impact fragments absent');
+  expect(layerBefore.querySelector('.taunt-hit-word')?.textContent,'missing impact sound word');
   const prompt=el('question-body').textContent,question=QUESTIONS.find(q=>q.prompt===prompt);
-  expect(question?.id.startsWith('ka060-'),'legacy history did not prioritize the new questions');
+  expect(question?.id.startsWith('ka090-'),'legacy history did not prioritize the new questions');
   const correct=question.answer;
   const options=[...el('options').children];
   for(const option of options){const r=option.getBoundingClientRect();expect(r.right<=innerWidth+1&&r.left>=-1,'expanded option overflows viewport');}
@@ -90,7 +98,6 @@ async function exercise(expectCorrect){
     expect(!el('options').querySelector('.opponent-choice'),'opponent answer leaked before reveal');
   }
   expect(art('p0').classList.contains('pose-locked')||art('p0').classList.contains('pose-correct')||art('p0').classList.contains('pose-wrong'),'no locked/response pose');
-  await until(()=>bubble('p1').classList.contains('taunting'),'bot did not reply from own character',2500);
   await until(()=>el('timer-text').textContent.includes('答案揭曉'),'reveal missing',9500);
   expect(art('p0').classList.contains(expectCorrect?'pose-correct':'pose-wrong'),'incorrect animation reaction');
   await until(()=>art('p0').querySelector('.avatar-mesh-canvas'),'actual articulated canvas missing',800);
@@ -98,6 +105,8 @@ async function exercise(expectCorrect){
   expect(art('p0').classList.contains('rig-active')&&getComputedStyle(art('p0')).animationName==='none','still using whole-body shake');
   expect(canvas.width>=400&&canvas.height>=512,'mesh canvas invalid');
   expect(!!el('p0').querySelector(expectCorrect?'.answer-sparks':'.answer-miss'),'no reaction effect');
+  expect(el('p0').dataset.comboLevel===(expectCorrect?'1':'0'),'wrong aura level');
+  if(expectCorrect)expect(el('p0').querySelector('.victory-flash')&&el('p0').querySelector('.victory-ring'),'correct answer gold flash missing');
   expect(el('coins').textContent===balance,'balance changed before match completion');
   const verdict=el('answer-feedback').querySelector(expectCorrect?'.verdict-correct':'.verdict-wrong');
   expect(verdict,'feedback seal missing');await verdict.decode();
@@ -173,6 +182,66 @@ async function exerciseScenes(){
   } finally {director.reset();board.remove();}
   return 'PASS';
 }
+async function exerciseTauntsAndVictory(){
+  const expect=(value,msg)=>{if(!value)throw Error(msg);};
+  const pause=ms=>new Promise(r=>setTimeout(r,ms));
+  const {TauntEffects}=await import('./taunt-effects.mjs?v=090');
+  const {TAUNT_PROPS}=await import('./taunt-props.mjs?v=090');
+  const {streakLevel,addVictoryEffect}=await import('./victory-effects.mjs?v=090');
+  const board=document.getElementById('scoreboard').cloneNode(true);board.removeAttribute('id');
+  board.style.cssText='position:fixed;top:100px;left:8px;right:8px;max-width:1000px;margin:auto;z-index:10000';
+  board.querySelectorAll('canvas').forEach(c=>c.remove());
+  board.querySelectorAll('.battle-costume').forEach(a=>{a.classList.remove('rig-active','rig-rendering','taunt-hit-flash');});
+  const cards=[board.querySelector('.you'),board.querySelector('.opponent')];
+  const layer=board.querySelector('.taunt-layer');layer.replaceChildren();document.body.append(board);
+  let hitSeat=-1,hitId='';
+  const effects=new TauntEffects(layer,cards,(seat,prop)=>{hitSeat=seat;hitId=prop.id;});
+  const v={id:'taunt-qa',index:0,phase:'answer'};
+  try{
+    for(let index=0;index<TAUNT_PROPS.length;index++){
+      const prop=TAUNT_PROPS[index],seat=index%2,localSeat=(index>>1)%2;
+      effects.reset();effects.sync({...v,index});hitSeat=-1;hitId='';
+      effects.launch(seat,localSeat,index,7000);
+      const source=cards[seat===localSeat?0:1].querySelector('.battle-costume'),target=cards[seat===localSeat?1:0].querySelector('.battle-costume');
+      const projectile=layer.querySelector('.taunt-projectile');expect(projectile?.src.endsWith('taunt-'+prop.id+'.svg'),'incorrect chosen projectile');
+      await projectile.decode();
+      await pause(300);
+      const sourceCanvas=source.querySelector('canvas'),targetCanvas=target.querySelector('canvas');
+      expect(sourceCanvas&&targetCanvas,'both rigs not mounted: '+prop.id);
+      const hand=sourceCanvas.dataset.hand,frame=Number(sourceCanvas.dataset.frame);
+      await pause(220);
+      expect(sourceCanvas.dataset.hand!==hand&&Number(sourceCanvas.dataset.frame)>frame,'thrower hand did not move: '+prop.id);
+      await pause(790);
+      expect(hitSeat===1-seat&&hitId===prop.id,'contact incorrect: '+prop.id);
+      expect(target.dataset.motion==='bookHit'&&target.querySelector('canvas'),'receiver not recoiling');
+      expect(layer.querySelector('.taunt-hit-burst.'+prop.effect)&&layer.querySelectorAll('.taunt-hit-burst i').length===12,'missing hit particles');
+      expect(layer.querySelector('.taunt-hit-word').textContent===prop.hit,'incorrect hit word');
+      effects.reset();expect(!layer.children.length&&!board.querySelector('canvas'),'taunt teardown leaves canvas');
+    }
+    // Queued shots cannot interrupt scoring reveals or create multiple pairs of meshes.
+    effects.sync(v);effects.launch(0,0,0,7000);effects.launch(1,0,1,7000);
+    expect(layer.querySelectorAll('.taunt-flight').length===1&&effects.queue.length===1,'overlapping rig owners');
+    effects.sync({...v,phase:'reveal'});effects.tick(3000);
+    expect(!layer.children.length&&effects.queue.length===2,'interrupted taunt must be queued across reveal');
+    effects.sync({...v,index:1});effects.tick(7000);
+    expect(layer.dataset.prop==='egg','interrupted projectile not replayed');
+    effects.reset();
+    const portrait=cards[0].querySelector('.battle-portrait');
+    for(const [streak,want,flames] of [[1,1,0],[2,2,3],[3,3,5],[4,3,5],[5,4,5],[8,4,5],[0,0,0]]){
+      portrait.querySelectorAll('.victory-aura').forEach(a=>a.remove());
+      addVictoryEffect(portrait,streak,streak>0);
+      expect(streakLevel(streak)===want&&portrait.dataset.comboLevel===String(want),'wrong aura tier');
+      expect(portrait.querySelectorAll('.victory-flame').length===flames,'wrong flame count');
+      if(streak>0)expect(portrait.querySelector('.victory-flash'),'gold flash absent');
+      if(flames){const flame=portrait.querySelector('.victory-flame');await flame.decode();expect(flame.naturalWidth>0&&getComputedStyle(flame).animationName==='academy-flame','flame not rendered');}
+      if(streak===0)expect(!portrait.querySelector('.victory-aura'),'broken streak kept aura');
+    }
+    portrait.querySelectorAll('.victory-aura').forEach(a=>a.remove());
+    addVictoryEffect(portrait,3,false);
+    expect(portrait.querySelectorAll('.victory-flame').length===5&&!portrait.querySelector('.victory-flash'),'combo should persist during next question');
+  }finally{effects.reset();board.remove();}
+  return 'PASS';
+}
 async function exerciseAllRigs(){
   const {SKINS}=await import('./skins.mjs?v=070');
   const {AvatarMotion,mirroredForSide}=await import('./avatar-motion.mjs?v=080');
@@ -217,12 +286,12 @@ try{
   const call=(method,params={})=>new Promise((r,j)=>{const id=++seq;pending.set(id,{resolve:r,reject:j});ws.send(JSON.stringify({id,method,params}));});
   await call('Runtime.enable');await call('Page.enable');
   // Simulate a returning player who has exhausted the old bank. Every QA game
-  // must draw from the 691 added questions, not merely verify the count label.
-  const oldHistory=TEST_BANK.slice(0,1317).map(q=>q.id);
+  // must draw from the 500 added questions, not merely verify the count label.
+  const oldHistory=TEST_BANK.slice(0,2008).map(q=>q.id);
   await call('Page.addScriptToEvaluateOnNewDocument',{source:
     'if(location.pathname.includes("/knowledge-arena/")) localStorage.setItem("sanmao:knowledge:seen:v2",'+JSON.stringify(JSON.stringify(oldHistory))+');'
   });
-  const address='http://127.0.0.1:'+server.address().port+'/knowledge-arena/index.html?v=080';
+  const address='http://127.0.0.1:'+server.address().port+'/knowledge-arena/index.html?v=090';
   for(const [width,height,correct] of [[1440,900,true],[390,844,false]]){
     await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<500});
     await call('Page.navigate',{url:address+'&qa='+width});
@@ -237,7 +306,7 @@ try{
     assert.ok(loaded,'lobby not loaded: '+JSON.stringify(exceptions));
     const result=await call('Runtime.evaluate',{expression:'('+exercise.toString()+')('+correct+')',awaitPromise:true,returnByValue:true});
     assert.equal(result.result?.value,'PASS',result.exceptionDetails?.exception?.description||JSON.stringify(exceptions)||'browser test failed');
-    console.log('PASS: Chrome '+width+'x'+height+' 八款原圖、免費作答、雙方全身造型、學院造型、背景與插畫圖示、嘲諷票券移動、真實道具移動及'+(correct?'答對動畫':'答錯動畫'));
+    console.log('PASS: Chrome '+width+'x'+height+' 八款原圖、免費作答、雙方全身造型、學院造型、背景與插畫圖示、嘲諷道具投擲與受擊、真實道具移動及'+(correct?'答對動畫':'答錯動畫'));
     if(process.env.QA_SCREENSHOT_DIR){
       const screen=await call('Page.captureScreenshot',{format:'png'});
       await writeFile(join(process.env.QA_SCREENSHOT_DIR,'reveal-'+width+'.png'),Buffer.from(screen.data,'base64'));
@@ -246,6 +315,9 @@ try{
       const scenes=await call('Runtime.evaluate',{expression:'('+exerciseScenes.toString()+')()',awaitPromise:true,returnByValue:true});
       assert.equal(scenes.result?.value,'PASS',scenes.exceptionDetails?.exception?.description||'reaction scene check failed');
       console.log('PASS: Chrome 11 種演出、雙方骨架畫布像素變化、手腕位移、道具同步、命中特效及清除');
+      const taunts=await call('Runtime.evaluate',{expression:'('+exerciseTauntsAndVictory.toString()+')()',awaitPromise:true,returnByValue:true});
+      assert.equal(taunts.result?.value,'PASS',taunts.exceptionDetails?.exception?.description||'taunt and aura check failed');
+      console.log('PASS: Chrome 八種投擲道具、雙方關節動作、命中閃光/碎片/文字、排隊與重播、四階連答火焰及中斷清除');
       const allRigs=await call('Runtime.evaluate',{expression:'('+exerciseAllRigs.toString()+')()',awaitPromise:true,returnByValue:true});
       assert.equal(allRigs.result?.value,'PASS',allRigs.exceptionDetails?.exception?.description||'eight-skin rig render failed');
       console.log('PASS: Chrome 全部八款原畫皆有實際手腕位移與完整可見的變形畫布');

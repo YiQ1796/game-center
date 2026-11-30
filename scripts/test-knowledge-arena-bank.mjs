@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {QUESTIONS} from '../knowledge-arena/questions.mjs';
 import {COUNTRIES,ELEMENTS,VOCABULARY,IDIOMS,FACTS} from '../knowledge-arena/question-data.mjs';
 
-assert.equal(QUESTIONS.length,2008);
+assert.equal(QUESTIONS.length,2508);
 const buildInfo=JSON.parse(readFileSync(new URL('../knowledge-arena/build-info.json',import.meta.url),'utf8'));
 assert.equal(buildInfo.questionCount,QUESTIONS.length);
 assert.equal(buildInfo.categoryCount,new Set(QUESTIONS.map(q=>q.category)).size);
@@ -133,3 +133,24 @@ for(const q of newQuestions){
 console.log('PASS: 691 道新題，18 新領域，原有 1317 題排序及 ID 保留、正規化題幹、代表性知識答案、10 屆奧斯卡得主、題目長度');
 
 console.log('PASS: '+QUESTIONS.length+' 題 ID、題幹、選項及解析檢查；資料表映射；118 元素序列；24 SI 前綴；256 道數學題獨立重算');
+
+const fresh=QUESTIONS.filter(q=>q.id.startsWith('ka090-'));
+assert.equal(fresh.length,500);
+assert.equal(new Set(fresh.map(q=>q.category)).size,25);
+assert.equal(createHash('sha256').update(JSON.stringify(QUESTIONS.slice(0,2008).map(q=>q.id))).digest('hex'),'bd8cc290381eb0f83ab5b6939e89ebdd0dfe12aaf8be51608d23baaca62119d8');
+for(const category of new Set(fresh.map(q=>q.category)))assert.equal(fresh.filter(q=>q.category===category).length,20);
+for(const q of fresh){
+ assert.ok(q.prompt.length<=40,q.id+' prompt length');
+ assert.ok([q.answer,...q.distractors].every(s=>s.length<=32),q.id+' answer length');
+ assert.ok(q.explanation.endsWith('。'),q.id+' explanation punctuation');
+}
+const referenceAnswers={
+ 'ka090-home-019':'功率','ka090-office-004':'絕對參照','ka090-transport-008':'輻射層輪胎構造',
+ 'ka090-cad-004':'一半','ka090-cad-005':'兩倍','ka090-cad-007':'直徑','ka090-electronics-013':'20 Ω',
+ 'ka090-electronics-014':'5 Ω','ka090-net-002':'32 位元','ka090-net-009':'找不到請求的資源','ka090-net-010':'成功建立資源',
+ 'ka090-logistics-008':'30 元','ka090-logistics-009':'25%','ka090-photo-010':'畫面寬度比高度',
+ 'ka090-design-017':'黃光','ka090-garden-011':'塊根','ka090-garden-012':'地下莖','ka090-pets-003':'兔形目',
+ 'ka090-space-018':'阿波羅 11 號','ka090-ocean-017':'棘皮動物','ka090-music-014':'2 倍','ka090-body-014':'血紅素'
+};
+for(const [id,answer] of Object.entries(referenceAnswers))check(id,answer);
+console.log('PASS: 500 道新題、25 新分類、2,008 題既有 ID 與順序完整保留，題幹、四個不重複選項與代表性答案檢查');

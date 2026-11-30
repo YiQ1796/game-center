@@ -446,3 +446,66 @@ body{background-color:#f5efdf;background-image:linear-gradient(90deg,#f7f2e5b0,#
 .battle-costume.rig-rendering{background-image:none!important}
 .avatar-mesh-canvas{position:absolute;display:block;pointer-events:none;user-select:none;max-width:none;max-height:none}
 @media(prefers-reduced-motion:reduce){.avatar-mesh-canvas{display:none}.battle-costume.rig-rendering{background-image:var(--costume-fallback)!important}}
+
+/* KA-090 — illuminated manuscript combo aura. Flame silhouettes are original
+   local SVGs; particles and contact are CSS/WAAPI, never emoji or full-screen flashes. */
+.competitor[data-combo-level="1"][data-victory="true"]{border-color:#e0b347;box-shadow:inset 0 0 0 2px #fff5b2,0 0 0 2px #f8d76e,0 3px 9px #83612945}
+.competitor[data-combo-level="2"]{border-color:#bb7d2b;box-shadow:inset 0 0 4px 2px #f9d88d,0 0 0 2px #fae0a0,0 0 12px #ec9a3a66}
+.competitor[data-combo-level="3"]{border-color:#c86a2a;box-shadow:inset 0 0 0 2px #ffdf90,0 0 0 2px #efad45,0 0 17px #e4703066}
+.competitor[data-combo-level="4"]{border-color:#a86617;box-shadow:inset 0 0 0 2px #ffe8a2,0 0 0 3px #e6ae43,0 0 18px #e18a2a9e}
+.battle-portrait[data-combo-level="2"],.battle-portrait[data-combo-level="3"],.battle-portrait[data-combo-level="4"]{background:radial-gradient(ellipse at 50% 72%,#fff2b4 0,#f8bb5f99 38%,#e9ac5038 62%,transparent 78%)!important}
+.victory-aura{position:absolute;inset:0 0 7px;z-index:0;pointer-events:none;isolation:isolate;overflow:visible}
+.victory-halo{position:absolute;inset:6% 10% 13%;border-radius:50%;background:radial-gradient(ellipse at 50% 65%,#fff9c1b8,#ffca5770 40%,#eb9f2922 62%,transparent 76%);animation:academy-halo 1.3s ease-in-out infinite alternate}
+.victory-ring{position:absolute;bottom:9%;left:10%;width:80%;height:23%;border:2px solid #f9d56a;border-radius:50%;box-shadow:inset 0 0 11px #ffdb6388,0 0 12px #ffc94e88;transform:rotate(-4deg);animation:academy-ring 1.15s ease-in-out infinite alternate}
+.aura-level-1 .victory-ring{animation:academy-single-ring .9s ease-out both}
+.aura-level-1 .victory-halo{animation:academy-single-halo 1.25s ease-out both}
+.victory-flash{position:absolute;inset:6% 9% 12%;background:radial-gradient(ellipse,#fffbe0f0,#ffcf6738 50%,transparent 71%);border-radius:50%;animation:academy-victory-flash .9s ease-out both}
+.victory-flame{position:absolute;object-fit:contain;bottom:4%;width:37%;height:74%;transform-origin:50% 90%;opacity:.85;filter:drop-shadow(0 2px 4px #db762c55);animation:academy-flame .65s ease-in-out infinite alternate}
+.flame-0{left:-8%;height:58%;--flame-angle:-17deg;animation-delay:-.1s}
+.flame-1{right:-8%;height:65%;--flame-angle:17deg;animation-delay:-.43s}
+.flame-2{left:32%;height:44%;--flame-angle:3deg;animation-delay:-.23s}
+.flame-3{left:9%;bottom:13%;height:77%;--flame-angle:-12deg;animation-delay:-.34s}
+.flame-4{right:8%;bottom:10%;height:74%;--flame-angle:13deg;animation-delay:-.55s}
+.aura-level-2 .victory-flame{height:43%;opacity:.78}
+.aura-level-2 .victory-ring{border-color:#ffe396}
+.aura-level-3 .victory-flame{filter:saturate(1.2) drop-shadow(0 0 5px #f29b4588)}
+.aura-level-4 .victory-flame{filter:saturate(1.25) brightness(1.17) drop-shadow(0 0 8px #e99938aa);height:87%}
+.aura-level-4 .flame-2{height:65%}
+.aura-level-4 .victory-ring{border:3px double #fff5ac;box-shadow:0 0 15px #fbc34d,inset 0 0 12px #ffdf68}
+.victory-ember{position:absolute;bottom:12%;left:var(--ex,50%);width:5px;height:8px;transform:rotate(38deg);border-radius:2px 70% 35% 70%;background:#fff0a1;box-shadow:0 0 3px #b95d2d,0 0 7px #ff9f46;animation:academy-ember 1.45s ease-out infinite;animation-delay:var(--ed,0s)}
+.ember-0{--ex:8%;--ed:-.2s}.ember-1{--ex:18%;--ed:-.8s}.ember-2{--ex:27%;--ed:-1.1s}.ember-3{--ex:37%;--ed:-.35s}.ember-4{--ex:61%;--ed:-.95s}.ember-5{--ex:73%;--ed:-.5s}.ember-6{--ex:83%;--ed:-1.2s}.ember-7{--ex:94%;--ed:-.65s}.ember-8{--ex:12%;--ed:-1.37s}.ember-9{--ex:30%;--ed:-.6s}.ember-10{--ex:66%;--ed:-.16s}.ember-11{--ex:86%;--ed:-.37s}
+.competitor .streak{border:1px solid #b58432;border-radius:6px;background:linear-gradient(#ffeaba,#eac574);box-shadow:0 2px 0 #ad7938;color:#56381b;line-height:1.25;white-space:normal}
+.competitor[data-combo-level="3"] .streak,.competitor[data-combo-level="4"] .streak{color:#fff6d6;background:linear-gradient(170deg,#c66b2d,#803b22);border-color:#926029;box-shadow:0 2px 0 #6f371b,0 0 0 1px #f2c56b}
+.competitor[data-victory="true"] .score-number{animation:academy-score .48s cubic-bezier(.18,.95,.45,1.4) both}
+.score-gain{z-index:5;animation:academy-gain .75s ease-out both;text-shadow:0 1px 1px #fff8d2,0 0 5px #fff4b4}
+@keyframes academy-halo{from{opacity:.68;scale:.95}to{opacity:1;scale:1.07}}
+@keyframes academy-ring{from{opacity:.7;scale:.96}to{opacity:1;scale:1.04}}
+@keyframes academy-single-ring{0%{opacity:0;scale:.4}38%{opacity:1;scale:1.12}100%{opacity:.3;scale:1.23}}
+@keyframes academy-single-halo{0%{opacity:0;scale:.65}35%{opacity:1;scale:1}100%{opacity:.52;scale:1.06}}
+@keyframes academy-victory-flash{0%{opacity:0;scale:.55}28%{opacity:1;scale:1.16}100%{opacity:0;scale:1.28}}
+@keyframes academy-flame{0%{scale:.94 .82;rotate:var(--flame-angle);opacity:.72}100%{scale:1.08 1.06;rotate:calc(var(--flame-angle) + 7deg);opacity:.96}}
+@keyframes academy-ember{0%{translate:0 0;opacity:0;scale:.45}24%{opacity:1}100%{translate:9px -85px;opacity:0;scale:.7}}
+@keyframes academy-score{0%{scale:.93}55%{scale:1.09;color:#b97822}100%{scale:1}}
+@keyframes academy-gain{0%{translate:0 13px;opacity:0;scale:.65}42%{translate:0 -4px;opacity:1;scale:1.18}100%{translate:0 0;opacity:1;scale:1}}
+/* Taunts: eight different things, impact word, colored fragments and receiver flash. */
+.taunt-projectile{z-index:4;filter:drop-shadow(1px 4px 3px #5c3b2d77)}
+.taunt-speed-line{position:absolute;left:0;top:0;width:32px;height:4px;background:linear-gradient(90deg,transparent,#a56f3f 80%,#e9c573);clip-path:polygon(0 38%,100% 0,100% 100%,0 65%);transform-origin:center;opacity:0}
+.taunt-hit-burst{position:absolute;width:0;height:0;z-index:5;pointer-events:none}
+.taunt-hit-burst::before{content:'';position:absolute;left:-34px;top:-34px;width:68px;height:68px;background:radial-gradient(circle,#fff5b4,#ffe7a1 25%,var(--hit-color) 46%,transparent 69%);clip-path:polygon(50% 0%,60% 20%,85% 4%,80% 30%,100% 40%,78% 53%,94% 78%,65% 72%,58% 100%,43% 77%,15% 96%,25% 65%,0 52%,25% 40%,8% 12%,38% 25%);animation:taunt-impact-burst .64s ease-out both}
+.taunt-hit-burst.splat::before,.taunt-hit-burst.splash::before{clip-path:polygon(50% 14%,65% 29%,87% 8%,79% 37%,100% 40%,79% 53%,90% 81%,65% 67%,58% 100%,43% 77%,11% 87%,27% 62%,0 46%,31% 39%,8% 13%,39% 26%)}
+.taunt-hit-burst i{position:absolute;left:-4px;top:-4px;width:9px;height:7px;background:var(--hit-color);border:1px solid #77512a88;border-radius:1px;animation:taunt-shard .66s cubic-bezier(.1,.7,.4,1) both}
+.taunt-hit-burst.splat i,.taunt-hit-burst.splash i{border-radius:72% 30% 56% 35%;height:9px}
+.taunt-hit-word{position:absolute;left:0;top:-28px;display:block;white-space:nowrap;padding:1px 5px;color:#873823;font:950 clamp(20px,2.7vw,33px)/1.15 system-ui,sans-serif;letter-spacing:.02em;transform:translate(-50%,-50%) rotate(-10deg);text-shadow:-1px -1px #fff3d1,1px -1px #fff3d1,-1px 1px #fff3d1,1px 1px #fff3d1,0 3px 2px #52351e55;animation:taunt-impact-word .72s ease-out both}
+.battle-costume.taunt-hit-flash{animation:taunt-receiver-flash .5s ease-out both!important}
+@keyframes taunt-impact-burst{0%{opacity:1;scale:.35;rotate:-20deg}32%{opacity:1;scale:1.2;rotate:10deg}100%{opacity:0;scale:1.5;rotate:20deg}}
+@keyframes taunt-shard{0%{translate:0 0;scale:.35;opacity:1}55%{translate:var(--dx) var(--dy);rotate:var(--rot);opacity:1}100%{translate:calc(var(--dx)*1.25) calc(var(--dy)*1.25 + 12px);rotate:calc(var(--rot) + 90deg);scale:.55;opacity:0}}
+@keyframes taunt-impact-word{0%{scale:.45;opacity:0}25%{scale:1.2;opacity:1}55%{scale:1;opacity:1}100%{translate:0 -10px;opacity:0;scale:.9}}
+@keyframes taunt-receiver-flash{0%{filter:brightness(1.55) saturate(1.35) drop-shadow(0 0 6px #d07632)}28%{filter:brightness(.88) saturate(1.4) drop-shadow(0 0 4px #d07632)}100%{filter:none}}
+@media(max-width:490px){.victory-flame{width:39%}.victory-ember{width:4px;height:6px}.taunt-hit-burst::before{width:46px;height:46px;left:-23px;top:-23px}.taunt-hit-word{top:-18px;font-size:21px}.competitor .streak{font-size:.71rem;padding:3px 4px}.streak .game-icon{width:17px;height:17px}}
+@media(prefers-reduced-motion:reduce){.victory-aura *,.competitor[data-victory="true"] .score-number,.score-gain,.taunt-hit-burst *, .taunt-hit-burst::before,.battle-costume.taunt-hit-flash{animation:none!important}.victory-ember{display:none}.taunt-hit-word{opacity:1}.taunt-hit-burst::before{opacity:.6}}
+.taunt-splat-stain{position:absolute;width:42px;height:30px;left:-21px;top:-15px;background:var(--hit-color);border:1px solid #7b512b77;border-radius:53% 38% 61% 32% / 42% 59% 35% 54%;box-shadow:inset 2px 4px 0 #fff8db77;transform:rotate(-13deg);animation:taunt-stain .69s ease-out both}
+.hit-egg .taunt-splat-stain{background:radial-gradient(circle at 48% 48%,#ffc43b 0 30%,#f2ac2d 32%,#fffae1 36% 70%,#fff6db 71%);border-color:#c49a5577;width:46px}
+.hit-sponge .taunt-splat-stain{background:radial-gradient(ellipse at 35% 35%,#f3fbffcc,#7cb7d1b5 65%,#5c96b4b3);border-color:#5c96b470}
+@keyframes taunt-stain{0%{scale:.2;opacity:0}17%{scale:1.12;opacity:1}70%{scale:.92;opacity:.83;translate:0 6px}100%{scale:.85;opacity:0;translate:0 10px}}
+@media(max-width:490px){.taunt-splat-stain,.hit-egg .taunt-splat-stain{width:29px;height:21px;left:-14px;top:-10px}}
+@media(prefers-reduced-motion:reduce){.taunt-splat-stain{animation:none!important}}

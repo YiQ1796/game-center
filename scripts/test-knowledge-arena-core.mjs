@@ -3,9 +3,9 @@ import {QUESTIONS} from '../knowledge-arena/questions.mjs';
 import {STAGES,buildDeck,createMatch,advance,submitAnswer,publicView,pointsForAnswer,streakMultiplier,winner,ROUND_COUNT,ANSWER_MS,REVEAL_MS,rememberQuestions,encodeSeen,decodeSeen} from '../knowledge-arena/core.mjs';
 assert.equal(STAGES.length,1);assert.equal(STAGES[0].fee,0);
 const allIds=QUESTIONS.map(q=>q.id);
-const newId=new Set(QUESTIONS.filter(q=>q.id.startsWith('ka060-')).map(q=>q.id));
+const newId=new Set(QUESTIONS.filter(q=>q.id.startsWith('ka090-')).map(q=>q.id));
 const categoryHits=new Map(),answerSlots=[0,0,0,0];let expandedHits=0;
-assert.deepEqual(decodeSeen('ff'.repeat(Math.ceil(1317/8))),[],'old bitmap must not be read with v4 layout');
+assert.deepEqual(decodeSeen('ff'.repeat(Math.ceil(2008/8))),[],'old bitmap must not be read with v6 layout');
 assert.deepEqual(decodeSeen(encodeSeen(allIds)),allIds);
 assert.ok(encodeSeen(allIds).length<1000);
 assert.deepEqual(decodeSeen('bad'),[]);
@@ -21,11 +21,11 @@ for(let n=0;n<1000;n++){
    if(newId.has(q.id))expandedHits++;
  }
 }
-assert.equal(categoryHits.size,34);
-assert.ok([...categoryHits.values()].every(n=>n>100&&n<400),'category distribution not uniform');
+assert.equal(categoryHits.size,59);
+assert.ok([...categoryHits.values()].every(n=>n>85&&n<200),'category distribution not uniform');
 assert.ok(answerSlots.every(n=>n>1600&&n<2400),'answer positions not sufficiently randomized');
-assert.ok(expandedHits>3600&&expandedHits<4800,'new categories should be common');
-console.log('PASS: 1000 場／8000 題隨機抽樣，34 類全部出現；新領域抽中 '+expandedHits+' 次；正解位置 '+answerSlots.join('/'));
+assert.ok(expandedHits>2900&&expandedHits<3900,'new categories should be common');
+console.log('PASS: 1000 場／8000 題隨機抽樣，59 類全部出現；新領域抽中 '+expandedHits+' 次；正解位置 '+answerSlots.join('/'));
 let seen=[];
 while(seen.length+ROUND_COUNT<=QUESTIONS.length){
  const deck=buildDeck('arena',random,seen),ids=deck.map(q=>q.id);
@@ -49,7 +49,7 @@ deck=buildDeck('arena',random,hostAll,guestAlmostAll);
 assert.deepEqual(new Set(deck.map(q=>q.id)),new Set(allIds.slice(-8)));
 deck=buildDeck('arena',random,guestAlmostAll,hostAll);
 assert.deepEqual(new Set(deck.map(q=>q.id)),new Set(allIds.slice(-8)));
-const legacySeen=allIds.slice(0,1317);
+const legacySeen=allIds.slice(0,2008);
 deck=buildDeck('arena',random,legacySeen,legacySeen);
 assert.ok(deck.every(q=>newId.has(q.id)));
 assert.deepEqual(rememberQuestions(legacySeen,deck.map(q=>q.id)).slice(0,legacySeen.length),legacySeen);
