@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#213b2f"><meta name="description" content="猴三毛的雙人限時知識競技，與好友同題搶答！">
+<title>猴三毛・腦力擂台</title>
+<link rel="stylesheet" href="./game.css?v=010">
+<script defer src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js" integrity="sha512-XEKeWX+mI3Ov+tg2evDlVQFzVOIp4T8J3cNcCEPaEUGpxJV3eZaN8rHuvnFPvQpGJBHPmrozJDMpm2xcDvtmyQ==" crossorigin="anonymous"></script>
+<script type="module" src="./app.mjs?v=010"></script>
+</head>
+<body>
+<header class="topbar"><div class="frame top-inner">
+<a class="back" href="https://yiq1796.github.io/game-center/#games">← 遊戲中心</a>
+<div class="brand"><span class="brand-mark">問</span> 猴三毛遊戲館</div>
+<div class="wallet"><span aria-hidden="true">🍌</span><strong id="coins">1,000</strong><small>香蕉幣</small></div>
+</div></header>
+<main class="frame" id="main">
+<section class="hero" id="hero">
+<div class="hero-ornament" aria-hidden="true"></div>
+<div class="hero-copy"><div class="eyebrow"><span class="flag">猴三毛挑戰系列</span> <span>QUIZ ARENA</span></div>
+<h1>腦力<span>擂台</span></h1><p class="hero-sub">不是跑得快，是答得快！</p>
+<p class="hero-desc">與朋友同題競速，連答越多、分數越高。<br>闖過城市挑戰，成為香蕉界的知識霸主。</p>
+<div class="hero-chips"><span>8 題決勝</span><span>10 秒限時</span><span>末題雙倍</span></div></div>
+<div class="hero-art"><div class="art-window"></div><div class="decor-q" aria-hidden="true">?</div><div class="decor-star" aria-hidden="true">✦</div><img src="./sanmao-full-body.webp" alt="猴三毛全身形象"><div class="art-label">今日擂主<br><strong>猴三毛</strong></div></div>
+</section>
+<div class="notice" id="notice" role="status" hidden></div>
+<section id="lobby" class="lobby">
+<div class="column"><div class="section-header"><div><span class="kicker">01 / CHOOSE ARENA</span><h2>選擇城市擂台</h2></div><span class="section-note">難度與入場費各不相同</span></div>
+<div id="stage-list" class="stages"></div>
+<div class="section-header"><div><span class="kicker">02 / PLAYER</span><h2>你的選手</h2></div><button id="random-name" class="text-btn">換個搞笑暱稱 ↻</button></div>
+<div class="player-card"><div class="mini-monkey"><img src="./sanmao-full-body.webp" alt=""></div><div class="player-info"><label for="nickname">參賽暱稱</label><input id="nickname" maxlength="14" autocomplete="off" placeholder="你的暱稱"></div><div class="player-stat"><span>總勝場</span><strong id="wins">0</strong></div></div>
+</div>
+<aside class="column"><div class="section-header"><div><span class="kicker">03 / BATTLE MODE</span><h2>準備開戰</h2></div></div>
+<div class="mode-panel"><div class="mode-title"><div class="mode-icon">⚔</div><div><h3>好友對戰</h3><p>建立房間，邀請朋友來挑戰。</p></div></div>
+<button id="host" class="button primary">建立好友房 <span>→</span></button>
+<div class="join-line"><input id="room-input" type="text" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="輸入 6 位房號" aria-label="好友房號"><button id="join" class="button secondary">加入</button></div>
+<div class="line"></div><div class="mode-title"><div class="mode-icon amber">♟</div><div><h3>電腦關主</h3><p>先練手速，挑戰不同難度的關主。</p></div></div>
+<button id="bot" class="button gold">挑戰關主 <span>→</span></button>
+</div>
+<div class="mini-rule"><strong>連答得分倍率</strong><div class="multipliers"><span>1.00×</span><b>1.25×</b><b>1.50×</b><b>1.75×</b><b>2.00×</b></div><small>連答 2、3、4、5 題逐步加成；答錯或超時歸零。</small><button class="text-btn" id="rules">完整遊戲規則 →</button></div>
+</aside></section>
+<section id="room" class="room-panel" hidden>
+<div class="room-heading"><div><span class="kicker">LIVE MATCH / FRIEND ROOM</span><h2>好友備戰室</h2></div><button id="leave-room" class="button ghost">離開房間</button></div>
+<div class="room-code"><small>邀請房號</small><strong id="room-code">------</strong><button class="button secondary" id="copy-code">複製邀請</button></div>
+<p id="connection-status" class="connection" role="status">正在建立連線…</p>
+<div class="seats"><div class="seat" id="seat0"></div><div class="room-vs">VS</div><div class="seat" id="seat1"></div></div>
+<div class="room-footer"><div><small>本局挑戰</small><h3 id="room-stage"></h3><p id="room-fee"></p></div><button class="button primary" id="ready">開始對戰</button></div>
+<button class="text-btn" id="reconnect" hidden>重新連線 ↻</button>
+</section>
+<section id="arena" class="arena" hidden>
+<div class="arena-top"><div><span class="kicker" id="battle-mode">LIVE BATTLE</span><h2 id="battle-stage">擂台</h2></div><div class="arena-actions"><button class="button secondary" id="arena-reconnect" hidden>重連</button><button class="button ghost" id="quit">離開對戰</button></div></div>
+<div class="scoreboard"><div class="competitor you" id="p0"></div><div class="round-center"><div class="versus">VS</div><small id="round-number">第 1 / 8 題</small><div class="round-dots" id="round-dots"></div></div><div class="competitor opponent" id="p1"></div></div>
+<div class="battle-line"><span id="battle-status" role="status">準備作答</span><span id="special" class="special" hidden>⚡ 最終題・雙倍得分</span></div>
+<div id="question-card" class="question-card">
+<div class="question-top"><span class="category" id="category">題目類型</span><div class="timer"><span id="timer-text">10.0</span><small>秒</small></div></div>
+<div class="timer-track"><div id="timer-bar"></div></div>
+<div class="question-body" id="question-body"></div>
+<div id="options" class="options"></div>
+<div id="answer-feedback" class="feedback" aria-live="polite"></div>
+</div>
+<div class="banter-row"><div class="bubble"><div class="banter-tag">猴三毛說</div><div id="banter">深呼吸！香蕉幣可不是白拿的。</div></div><button class="button ghost" id="taunt">送出嘲諷 ↗</button></div>
+</section>
+<section id="result" class="result-panel" hidden></section>
+<section id="history-panel" class="history-panel"><div class="section-header"><div><span class="kicker">YOUR RECORD</span><h2>最近戰績</h2></div><span class="section-note">僅儲存在目前瀏覽器</span></div><div id="history"></div></section>
+</main>
+<footer class="frame footer"><span>猴三毛・腦力擂台 / 繁體中文</span><span>測試版本 KA-010</span></footer>
+<dialog id="rule-dialog"><div class="dialog-head"><h2>擂台規則</h2><button class="button ghost" id="close-rules">關閉 ✕</button></div>
+<ol><li>每局 8 題，雙方同時收到題目與四個選項。</li><li>題目先提示領域，接著有 10 秒作答。答錯或超時均為 0 分。</li><li>答對時以 500～1,000 基礎分計算，越早作答分數越高。</li><li>連續答對 2、3、4、5 題分別為 1.25、1.5、1.75、2 倍，最高 2 倍。</li><li>第 8 題再乘 2；總分高者獲勝。</li><li>兩人各繳城市入場費，勝者拿雙方的香蕉幣；平手各自退回。香蕉幣僅遊戲內使用，無現金價值。</li><li>好友房由房主計時與裁決；網路斷線可重連，但遊戲時間不停止。離開進行中的對戰會失去已支付的入場費。</li></ol><p class="muted">房主與關主模式皆為休閒用途，尚無雲端帳號、公共配對或防作弊伺服器。</p></dialog>
+</body></html>

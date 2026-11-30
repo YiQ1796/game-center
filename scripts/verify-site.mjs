@@ -20,6 +20,7 @@ const expected = new Map([
   ['stack-battle', 'https://yiq1796.github.io/game-center/stack-battle/'],
   ['mystery-duo', 'https://yiq1796.github.io/game-center/mystery-duo/'],
   ['orchard-survival', 'https://yiq1796.github.io/game-center/orchard-survival/'],
+  ['knowledge-arena', 'https://yiq1796.github.io/game-center/knowledge-arena/'],
 ]);
 assert.equal(games.length, expected.size, 'Expected one card per game');
 const approvedGames = new Set(['big-two', 'rummikub', 'one-a-two-b']);
@@ -59,6 +60,13 @@ for (const game of games) {
     assert.equal(game.image, 'orchard-survival/art/orchard-cover.webp');
     assert.ok(existsSync(resolve(root, game.image)), 'Orchard mascot is missing');
     assert.match(read('orchard-survival/index.html'), /data-build="0\.8\.3"/);
+  } else if (game.id === 'knowledge-arena') {
+    assert.equal(game.status, 'beta');
+    assert.equal(game.image, 'knowledge-arena/sanmao-full-body.webp');
+    assert.ok(existsSync(resolve(root,game.image)));
+    assert.match(read('knowledge-arena/index.html'), /KA-010/);
+    assert.equal(JSON.parse(read('knowledge-arena/build-info.json')).build,'KA-010');
+    for(const file of ['app.mjs','core.mjs','questions.mjs','peer-room.mjs','relay-transport.mjs']) execFileSync(process.execPath,['--check',resolve(root,'knowledge-arena',file)]);
   } else if (game.id === 'stack-battle') {
     assert.equal(game.status, 'beta');
     assert.equal(game.name, '方塊派對');
@@ -73,7 +81,7 @@ for (const game of games) {
 }
 assert.match(html, /猴三毛遊戲中心/);
 assert.match(html, /https:\/\/yiq1796\.github\.io\/game-center\//);
-assert.match(html, /V0\.9\.0/);
+assert.match(html, /V0\.10\.0/);
 assert.ok(!html.includes('utm_source='), 'Do not include tracking parameters');
 const styleSource = read('assets/site.css');
 const uiSource = read('assets/site.js');
@@ -95,6 +103,8 @@ console.log('Game center structural tests PASS (links, artwork, scripts, version
 assert.ok(styleSource.includes('.game-one-a-two-b'), '1A2B image card styles missing');
 assert.ok(!uiSource.includes('one-a-two-b-showcase'), 'Old 1A2B placeholder render remains');
 assert.ok(uiSource.includes('game-illustration'), 'Shared image renderer missing');
+execFileSync(process.execPath, [resolve(root,'scripts/test-knowledge-arena-core.mjs')], {cwd:root,stdio:'inherit'});
+execFileSync(process.execPath, ['--experimental-vm-modules',resolve(root,'scripts/test-knowledge-arena-duel.mjs')], {cwd:root,stdio:'inherit'});
 await import('./verify-one-a-two-b.mjs');
 execFileSync(process.execPath, ['--test', resolve(root, 'scripts/test-stack-battle.mjs')], { stdio: 'inherit' });
 // Prepare the assets served by Pages and exercise the current aquarium before upload.
@@ -108,3 +118,4 @@ for (const name of ['content', 'advancement', 'sockets', 'arena', 'scene', 'squa
 }
 
 await import('./smoke-orchard.mjs');
+
