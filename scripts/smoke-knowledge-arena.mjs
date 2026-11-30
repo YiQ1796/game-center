@@ -156,6 +156,8 @@ try{
       const scenes=await call('Runtime.evaluate',{expression:'('+exerciseScenes.toString()+')()',awaitPromise:true,returnByValue:true});
       assert.equal(scenes.result?.value,'PASS',scenes.exceptionDetails?.exception?.description||'reaction scene check failed');
       console.log('PASS: Chrome 11 種演出實際渲染、SVG解碼、位移、命中特效及清除');
+      const exit=await call('Runtime.evaluate',{expression:"window.confirm=()=>true;document.getElementById('quit').click();!document.getElementById('lobby').hidden",returnByValue:true});
+      assert.equal(exit.result.value,true,'desktop match did not exit before mobile test');
     }
   }
   assert.deepEqual(exceptions,[]);
