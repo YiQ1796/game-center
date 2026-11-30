@@ -35,7 +35,7 @@ const makeStorage=(map=new Map())=>({map,getItem:k=>map.get(k)||null,setItem:(k,
 async function client(localStorage=makeStorage(),sessionStorage=makeStorage()){
  const nodes=Object.fromEntries(ids.map(id=>[id,new FakeNode()]));
  for(const id of ['room','arena','result','notice'])nodes[id].hidden=true;
- const document={getElementById:id=>nodes[id]||null,createElement:tag=>new FakeNode(tag),addEventListener:()=>{},hidden:false};
+ const document={getElementById:id=>nodes[id]||Object.values(nodes).map(node=>findNode(node,n=>n.id===id)).find(Boolean)||null,createElement:tag=>new FakeNode(tag),addEventListener:()=>{},hidden:false};
  const timers=[];
  const FakeDate=class extends Date {static now(){return clock}};
  const context=vm.createContext({console,crypto:webcrypto,Date:FakeDate,Math,document,URL,URLSearchParams,navigator:{clipboard:{writeText:async()=>{}}},localStorage,sessionStorage,
@@ -155,6 +155,42 @@ assert.equal(JSON.parse(currentGuest.localStorage.getItem('sanmao:knowledge:wall
 assert.equal(JSON.parse(host.localStorage.getItem('sanmao:knowledge:seen:v2')).length,8);
 assert.equal(JSON.parse(currentGuest.localStorage.getItem('sanmao:knowledge:seen:v2')).length,8);
 console.log('PASS: 模擬兩端開房、加入、入座、準備、同題、逐題雙向同步、客端重新整理重連、零幣免費開局、雙端造型、角色說話同步、鎖定／答對／答錯動作、完整八題、勝利獎勵及戰績');
+// Both players can request a new game without returning to the room.
+const rematchButton=c=>findNode(c.nodes.result,n=>n.id==='rematch-button');
+const rematchStatus=c=>findNode(c.nodes.result,n=>n.id==='rematch-status');
+const previousIds=JSON.parse(host.localStorage.getItem('sanmao:knowledge:seen:v2'));
+const originalRoom=host.nodes['room-code'].textContent;
+const completedMatch=JSON.parse(host.sessionStorage.getItem('sanmao:knowledge:room:v7')).match.id;
+assert.equal(rematchButton(host).textContent,'再來一局');
+rematchButton(currentGuest).onclick();await drain();
+assert.equal(rematchButton(currentGuest).disabled,true);
+assert.match(rematchStatus(host).textContent,/對手已準備/);
+assert.equal(host.nodes.result.hidden,false);
+rematchButton(host).onclick();await drain();
+assert.equal(host.nodes.arena.hidden,false);assert.equal(currentGuest.nodes.arena.hidden,false);
+assert.equal(host.nodes['round-number'].textContent,'第 1 / 8 題');
+assert.equal(host.nodes['question-body'].textContent,currentGuest.nodes['question-body'].textContent);
+const secondMatch=JSON.parse(host.sessionStorage.getItem('sanmao:knowledge:room:v7'));
+assert.notEqual(secondMatch.match.id,completedMatch);assert.equal(secondMatch.roomCode,originalRoom);
+assert.ok(secondMatch.match.deck.every(q=>!previousIds.includes(q.id)));
+assert.equal(skinArt(host.nodes.p0).dataset.skin,'ranger');assert.equal(skinArt(currentGuest.nodes.p0).dataset.skin,'classic');
+assert.equal(host.nodes.coins.textContent,'680');assert.equal(currentGuest.nodes.coins.textContent,'0');
+for(let i=0;i<8;i++){
+ const prompt=host.nodes['question-body'].textContent,correct=QUESTIONS.find(q=>q.prompt===prompt).answer;
+ host.nodes.options.children.find(b=>b.children[1].textContent===correct).onclick();await drain();
+ currentGuest.nodes.options.children.find(b=>b.children[1].textContent!==correct).onclick();await drain();
+ await time(3001,host,currentGuest);
+}
+rematchButton(host).onclick();await drain();
+assert.equal(rematchButton(host).disabled,true);assert.match(rematchStatus(currentGuest).textContent,/對手已準備/);
+// Reconnecting clears the guest's consent and preserves the host's vote.
+currentGuest=await client(currentGuest.localStorage,currentGuest.sessionStorage);await drain();
+assert.match(rematchStatus(currentGuest).textContent,/對手已準備/);
+rematchButton(currentGuest).onclick();await drain();
+assert.equal(host.nodes.arena.hidden,false);assert.equal(currentGuest.nodes.arena.hidden,false);
+assert.equal(JSON.parse(host.sessionStorage.getItem('sanmao:knowledge:room:v7')).roomCode,originalRoom);
+assert.equal(JSON.parse(host.localStorage.getItem(walletKey)).history.length,2);
+console.log('PASS: 好友雙方先後發出再戰邀請、同房重開、重連、保留造型、不重複抽題、獎勵只結算一次');
 const soloStorage=makeStorage();soloStorage.setItem(walletKey,JSON.stringify({balance:0,wins:0,history:[],transactions:{}}));
 const solo=await client(soloStorage);solo.click('bot');assert.equal(solo.nodes.coins.textContent,'0');
 for(let i=0;i<8;i++){

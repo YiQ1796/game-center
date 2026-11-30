@@ -1,6 +1,7 @@
+import {captureQuestionViewport,restoreQuestionViewport} from './mobile-viewport.mjs?v=110';
 import {renderResultSummary} from './result-summary.mjs?v=100';
 import {mirroredForSide,preloadAvatarArt} from './avatar-motion.mjs?v=100';
-import {BUILD,PROTOCOL,STAGES,ROUND_COUNT,ANSWER_MS,TOTAL_QUESTIONS,TOTAL_CATEGORIES,normalizeSeen,rememberQuestions,encodeSeen,decodeSeen,stageById,validRoomCode,cleanName,streakMultiplier,createMatch,advance,submitAnswer,publicView} from './core.mjs?v=100';
+import {BUILD,PROTOCOL,STAGES,ROUND_COUNT,ANSWER_MS,TOTAL_QUESTIONS,TOTAL_CATEGORIES,normalizeSeen,rememberQuestions,encodeSeen,decodeSeen,stageById,validRoomCode,cleanName,streakMultiplier,createMatch,advance,submitAnswer,publicView} from './core.mjs?v=110';
 import {ReactionDirector,reactionSpeech} from './reactions.mjs?v=100';
 import {SKINS,DEFAULT_SKIN,WIN_REWARD,getSkin,normalizeSkin,normalizeInventory,selectSkin,resultReward} from './skins.mjs?v=070';
 import {preloadReactionArt} from './reaction-art.mjs?v=050';
@@ -30,7 +31,7 @@ const setHidden=(id,hidden)=>$(id).hidden=hidden;
 const now=()=>Date.now();
 const uid=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
 const roomId=()=>String(crypto.getRandomValues(new Uint32Array(1))[0]%1000000).padStart(6,'0');
-const NAME_KEY='sanmao:knowledge:profile:v1',SESSION_KEY='sanmao:knowledge:room:v6',WALLET_KEY='sanmao:knowledge:wallet:v1',SEEN_KEY='sanmao:knowledge:seen:v2';
+const NAME_KEY='sanmao:knowledge:profile:v1',SESSION_KEY='sanmao:knowledge:room:v7',WALLET_KEY='sanmao:knowledge:wallet:v1',SEEN_KEY='sanmao:knowledge:seen:v2';
 const randomNames=['疾風的香蕉皮','冷靜的地瓜球','不想讀書的天才','暴走的猴頭菇','全靠直覺的王者','宇宙第一猜題員','有點聰明的豬','斷線的腦細胞','答非所問的勇者','香蕉研究博士','考試只寫名字','過期的知識王'];
 const taunts=TAUNT_PROPS.map(prop=>prop.line);
 let lastTauntIndex=[-1,-1];
@@ -78,6 +79,7 @@ let mode='lobby',stageId=STAGES[0].id,roomCode='',role=null,transport=null,hostC
 let hostSkin=DEFAULT_SKIN,guestSkin=DEFAULT_SKIN;
 let hostName='',guestName='',guestToken=null,token=null,guestReady=false,guestConnected=false;
 let roomStatus='',match=null,view=null,clockOffset=0,botPlan=null,lastRenderKey='',pendingAnswer=null;
+let renderedRound='',pendingRematch=null;
 let lastSeenView='',tauntAt=0,remoteTauntAt=0,botTauntDue=0,lastStateAt=0,lastHeartbeat=0,hostAlive=true,receivedLobby=null;
 let speeches=[null,null],speechNodes=[null,null];
 const reactions=new ReactionDirector($('reaction-layer'),[$('p0'),$('p1')]);
@@ -154,7 +156,7 @@ function setScreen(screen){
 function lobby(){
   reactions.reset();tauntEffects.reset();
   transport?.close();transport=null;hostConnection=null;mode='lobby';role=null;match=null;view=null;botPlan=null;guestToken=null;token=null;guestName='';guestReady=false;guestConnected=false;guestSeenIds=[];hostSkin=DEFAULT_SKIN;guestSkin=DEFAULT_SKIN;receivedLobby=null;pendingAnswer=null;speeches=[null,null];speechNodes=[null,null];botTauntDue=0;
-  lastRenderKey='';lastStateAt=0;hostAlive=true;roomStatus='';persist();setScreen('lobby');refreshWallet();renderArena();renderWallet();
+  lastRenderKey='';renderedRound='';pendingRematch=null;lastStateAt=0;hostAlive=true;roomStatus='';persist();setScreen('lobby');refreshWallet();renderArena();renderWallet();
 }
 function sendGuest(type,payload={}){
   return transport?.sendGuest({type,protocol:PROTOCOL,...payload})||false;
@@ -162,7 +164,7 @@ function sendGuest(type,payload={}){
 function sendHost(conn,type,payload={}){
   return transport?.sendHost(conn,{type,protocol:PROTOCOL,...payload})||false;
 }
-function lobbyInfo(){return {hostName,guestName,hostSkin,guestSkin,guestReady,guestConnected,stageId,hostReady:mode==='host'&&guestConnected};}
+function lobbyInfo(){return {hostName,guestName,hostSkin,guestSkin,guestReady,guestConnected,stageId,hostReady:mode==='host'&&guestConnected,rematch:match?.phase==='finished'?{id:match.id,ready:match.rematchReady||[false,false]}:null};}
 function broadcast(){
   if(role!=='host')return;
   if(hostConnection)sendHost(hostConnection,'state',{lobby:lobbyInfo(),view:publicView(match,1)});
@@ -183,11 +185,19 @@ function renderRoom(){
   $('ready').disabled=role==='host'?(!info.guestConnected||!info.guestReady||!hostConnection):(!receivedLobby||!hostAlive);
   setHidden('reconnect',role!=='guest'||hostAlive);
 }
+function refreshConnectedView(seat){
+  if(view?.phase==='finished')refreshRematchControls();
+  else if(view)renderBattle(view,seat,true);
+  else renderRoom();
+}
+function resetGuestRematch(){
+  if(match?.phase==='finished')match.rematchReady=[Boolean(match.rematchReady?.[0]),false];
+}
 function createTransport(){
   const handlers={
     onStatus(state,detail){
       roomStatus=detail;
-      if(role==='guest'&&state!=='connected'){hostAlive=false;if(view)renderBattle(view,1,true);}
+      if(role==='guest'&&state!=='connected'){hostAlive=false;pendingRematch=null;refreshConnectedView(1);}
       if(!view)renderRoom();
     },
     onHostMessage:onHostMessage,
@@ -195,7 +205,7 @@ function createTransport(){
       if(conn!==hostConnection)return;
       hostConnection=null;guestConnected=false;guestReady=false;
       roomStatus='好友暫時離線，等待重新連線。';
-      if(!match)renderRoom();else renderBattle(publicView(match,0),0,true);
+      resetGuestRematch();refreshConnectedView(0);
       persist();
     },
     onGuestOpen(){sendGuest('hello',{name:guestName,token,skin:guestSkin,seen:encodeSeen(currentSeen())});},
@@ -208,7 +218,7 @@ async function openHost({restore=false}={}){
     refreshWallet();hostSkin=wallet.equippedSkin;
     mode='host';role='host';roomCode=roomId();hostName=nickname();guestName='';guestReady=false;guestConnected=false;guestToken=null;match=null;view=null;
   }
-  mode='host';role='host';hostConnection=null;guestConnected=false;guestReady=false;roomStatus='正在建立好友房…';transport=createTransport();persist();
+  mode='host';role='host';hostConnection=null;guestConnected=false;guestReady=false;resetGuestRematch();roomStatus='正在建立好友房…';transport=createTransport();persist();
   if(match)applyView(publicView(match,0),0);else renderRoom();
   try{await transport.host(roomCode);if(role==='host'){roomStatus='房間已就緒，請分享邀請連結。';if(!match)renderRoom();}}
   catch(err){if(role==='host'){roomStatus=String(err.message||err);if(!match)renderRoom();else notice(roomStatus,true);}}
@@ -227,7 +237,7 @@ function onHostMessage(msg,conn){
     if(guestToken===msg.token&&hostConnection&&hostConnection!==conn){const old=hostConnection;hostConnection=null;try{old.close();}catch{}}
     hostConnection=conn;guestToken=msg.token;guestName=cleanName(msg.name);guestSkin=normalizeSkin(msg.skin);guestConnected=true;guestSeenIds=decodeSeen(msg.seen);roomStatus='好友已入座！';
     sendHost(conn,'welcome',{lobby:lobbyInfo(),view:publicView(match,1)});
-    persist();if(match)renderBattle(publicView(match,0),0,true);else renderRoom();return;
+    persist();refreshConnectedView(0);return;
   }
   if(conn!==hostConnection)return;
   if(msg.type==='ping'){sendHost(conn,'pong',{serverNow:now()});return;}
@@ -236,13 +246,17 @@ function onHostMessage(msg,conn){
     if(submitAnswer(match,1,msg.choice,msg.round,now())){hostSync();}
     else broadcast();
   }
+  if(msg.type==='rematch'&&match?.phase==='finished'&&msg.id===match.id){
+    guestSeenIds=decodeSeen(msg.seen);
+    voteRematch(1);return;
+  }
   if(msg.type==='taunt'&&match&&view&&view.phase!=='finished'&&now()-remoteTauntAt>=2500&&Number.isInteger(msg.index)&&msg.index>=0&&msg.index<taunts.length){remoteTauntAt=now();showTaunt(1,msg.index);}
-  if(msg.type==='leave'){guestReady=false;guestConnected=false;if(!match)guestToken=null;hostConnection=null;guestName=match?guestName:'';try{conn.close();}catch{}hostSync();}
+  if(msg.type==='leave'){guestReady=false;guestConnected=false;resetGuestRematch();if(!match)guestToken=null;hostConnection=null;guestName=match?guestName:'';try{conn.close();}catch{}hostSync();}
 }
 function onGuestMessage(msg){
   if(!msg||msg.protocol!==PROTOCOL)return;
   if(msg.type==='reject'){roomStatus=msg.reason||'房間無法加入';hostAlive=false;transport.close();renderRoom();return;}
-  if(msg.type==='pong'){const wasAlive=hostAlive;hostAlive=true;lastStateAt=now();if(!wasAlive){if(view)renderBattle(view,1,true);else renderRoom();}return;}
+  if(msg.type==='pong'){const wasAlive=hostAlive;hostAlive=true;lastStateAt=now();if(!wasAlive)refreshConnectedView(1);return;}
   if(msg.type==='taunt'&&view&&view.phase!=='finished'&&now()-remoteTauntAt>=2500&&Number.isInteger(msg.index)&&msg.index>=0&&msg.index<taunts.length){remoteTauntAt=now();showTaunt(0,msg.index);return;}
   if(!['welcome','state'].includes(msg.type)||!msg.lobby||!STAGES.some(s=>s.id===msg.lobby.stageId))return;
   if(msg.view&&(!/^[0-9a-f]{32}$/.test(msg.view.id)||!['answer','reveal','finished'].includes(msg.view.phase)||!STAGES.some(s=>s.id===msg.view.stageId)||!Array.isArray(msg.view.scores)||!Array.isArray(msg.view.locked)||!Array.isArray(msg.view.selected)||!Array.isArray(msg.view.names)||!Array.isArray(msg.view.skins)||msg.view.skins.length!==2||!Array.isArray(msg.view.correctCounts)||!Array.isArray(msg.view.streaks)||!Array.isArray(msg.view.bestStreaks)||!Array.isArray(msg.view.choices)||!Array.isArray(msg.view.gain)||!Array.isArray(msg.view.roundLog)))return;
@@ -252,6 +266,7 @@ function onGuestMessage(msg){
     if(view&&msg.view.id===view.id&&msg.view.revision<view.revision)return;
     clockOffset=msg.view.serverNow-now();
     if(pendingAnswer&&(msg.view.locked[1]||msg.view.index!==pendingAnswer.round||msg.view.id!==pendingAnswer.id||msg.view.phase!=='answer'))pendingAnswer=null;
+    if(pendingRematch&&(msg.view.id!==pendingRematch||msg.lobby.rematch?.ready?.[1]))pendingRematch=null;
     view=msg.view;applyView(view,1);
   }else{view=null;pendingAnswer=null;lastRenderKey='';renderRoom();}
 }
@@ -284,7 +299,7 @@ function tick(){
   }
   if(role==='guest'){
     if(now()-lastHeartbeat>3000){lastHeartbeat=now();sendGuest('ping');}
-    if(hostAlive&&now()-lastStateAt>11000){hostAlive=false;roomStatus='房主連線中斷，重連後會同步進度。';if(view)renderBattle(view,1,true);else renderRoom();}
+    if(hostAlive&&now()-lastStateAt>11000){hostAlive=false;roomStatus='房主連線中斷，重連後會同步進度。';pendingRematch=null;refreshConnectedView(1);}
   }
   if(view?.phase==='answer'||view?.phase==='reveal'){
     updateTimer(view);
@@ -394,7 +409,11 @@ function renderBattle(v,seat,force=false){
   if(!v||v.phase==='finished')return;
   const renderKey=v.id+':'+v.revision+':'+seat+':'+hostAlive+':'+guestConnected+':'+Boolean(pendingAnswer);
   if(!force&&lastRenderKey===renderKey)return;
-  const first=$('arena').hidden;lastRenderKey=renderKey;setScreen('arena');
+  const first=$('arena').hidden,round=v.id+':'+v.index;
+  const newRound=first||round!==renderedRound;
+  const viewport=captureQuestionViewport($('question-card'),$('options'));
+  if(viewport&&document.activeElement?.closest?.('#options'))document.activeElement.blur();
+  renderedRound=round;lastRenderKey=renderKey;setScreen('arena');
   $('battle-mode').textContent=mode==='bot'?'SOLO CHALLENGE / 關主挑戰':'LIVE BATTLE / 好友對戰';
   $('battle-stage').textContent=stageById(v.stageId).name;$('round-number').textContent='第 '+(v.index+1)+' / '+ROUND_COUNT+' 題';
   const dots=$('round-dots');dots.replaceChildren();for(let i=0;i<ROUND_COUNT;i++)dots.append(e('span','dot '+(i<v.index?'done':i===v.index?'current':'')));
@@ -441,7 +460,9 @@ function renderBattle(v,seat,force=false){
       const state=poseState(v,seat);
       feedback.append(verdictSeal(state,'feedback-verdict'),e('strong','round-points','+'+fmt(v.gain[seat])+' 分'),e('span','round-explanation',v.explanation));
     }else if(v.locked[seat]||pending)feedback.textContent='答案已送出，揭曉前不顯示對手選項。';
-  updateTimer(v);if(first)window.scrollTo({top:0,behavior:'instant'});
+  updateTimer(v);
+  if(viewport)restoreQuestionViewport(viewport,$('question-card'),$('options'),newRound);
+  else if(first)window.scrollTo({top:0,behavior:'instant'});
 }
 function answer(choice){
   if(!view||view.phase!=='answer')return;
@@ -456,19 +477,61 @@ function answer(choice){
     }
   }
 }
+// The host owns the rematch votes. Each vote is scoped to the finished match ID.
+function voteRematch(seat){
+  if(role!=='host'||match?.phase!=='finished'||!guestConnected||!hostConnection)return;
+  const ready=match.rematchReady??(match.rematchReady=[false,false]);
+  ready[seat]=true;
+  if(ready.every(Boolean)){guestReady=true;startHostMatch();}
+  else hostSync();
+}
+function requestRematch(){
+  if(view?.phase!=='finished')return;
+  if(mode==='bot'){startBot();return;}
+  if(role==='host')voteRematch(0);
+  else if(role==='guest'&&hostAlive&&receivedLobby?.guestConnected){
+    if(!sendGuest('rematch',{id:view.id,seen:encodeSeen(currentSeen())})){
+      notice('無法送出再戰邀請，請重新連線。',true);return;
+    }
+    pendingRematch=view.id;refreshRematchControls();
+  }
+}
+function refreshRematchControls(){
+  const button=$('rematch-button'),status=$('rematch-status'),reconnect=$('rematch-reconnect');
+  if(!button||!status||view?.phase!=='finished')return;
+  if(mode==='bot'){button.disabled=false;button.textContent='再來一局';status.hidden=true;return;}
+  const state=role==='host'?{id:match.id,ready:match.rematchReady}:receivedLobby?.rematch;
+  const ready=state?.id===view.id&&Array.isArray(state.ready)?state.ready:[false,false];
+  const seat=role==='guest'?1:0,connected=role==='host'?guestConnected&&Boolean(hostConnection):hostAlive&&receivedLobby?.guestConnected;
+  const waiting=Boolean(ready[seat])||pendingRematch===view.id;
+  button.disabled=!connected||waiting;
+  button.textContent=waiting?'已準備・等待對手':'再來一局';
+  status.hidden=false;
+  status.textContent=!connected?'對手暫時離線，重新連線後可再戰。':ready[1-seat]&&!waiting?'對手已準備！按下「再來一局」直接開戰。':waiting?'等待對手同意再戰（'+ready.filter(Boolean).length+' / 2）':'雙方按下「再來一局」即可原房間直接開戰。';
+  if(reconnect)reconnect.hidden=role!=='guest'||hostAlive;
+}
 function renderResult(v,seat){
   reactions.reset();tauntEffects.reset();
-  const key='result:'+v.id+':'+v.revision;if(lastRenderKey===key)return;lastRenderKey=key;
+  const key='result:'+v.id+':'+v.revision;if(lastRenderKey===key){refreshRematchControls();return;}lastRenderKey=key;
   setScreen('result');const node=$('result');node.replaceChildren();
   renderResultSummary(node,v,seat,{costumeArt,uiIcon,fmt,roundCount:ROUND_COUNT,winReward:WIN_REWARD,mode});
   const actions=e('div','result-actions');
-  const again=e('button','button primary',mode==='bot'?'再挑戰一次':role==='host'?'返回備戰室':'等待房主再開局');again.disabled=role==='guest';
-  again.onclick=()=>{
-    if(mode==='bot'){startBot();}
-    else if(role==='host'){match=null;view=null;guestReady=false;lastRenderKey='';hostSync();}
-  };
+  const again=e('button','button primary','再來一局');again.id='rematch-button';again.onclick=requestRematch;
   const back=e('button','button secondary','返回大廳');back.onclick=()=>{if(role==='guest')sendGuest('leave');lobby();notice('');};
-  actions.append(again,back);node.append(actions);
+  actions.append(again);
+  if(role==='host'){
+    const room=e('button','button secondary','返回備戰室');
+    room.onclick=()=>{match=null;view=null;guestReady=false;lastRenderKey='';hostSync();};
+    actions.append(room);
+  }
+  if(role==='guest'){
+    const reconnect=e('button','button secondary','重新連線');reconnect.id='rematch-reconnect';reconnect.hidden=true;
+    reconnect.onclick=()=>{transport?.reconnect();roomStatus='正在重新連線…';};
+    actions.append(reconnect);
+  }
+  actions.append(back);
+  const status=e('p','rematch-status');status.id='rematch-status';status.setAttribute('role','status');
+  node.append(actions,status);refreshRematchControls();
   const review=e('div','result-history');review.append(e('h3','','這一局的題目解析'));const list=e('div','review-list');
   for(const item of v.roundLog){const row=e('div','review-row');row.append(e('strong','',item.round+'. '+item.prompt),e('small','','正解：'+item.correct+'　｜　你：'+item.answers[seat]+'　｜　得分：'+fmt(item.gain[seat])));list.append(row);}
   review.append(list);node.append(review);window.scrollTo({top:0,behavior:'instant'});
@@ -493,7 +556,7 @@ $('reconnect').onclick=()=>{transport?.reconnect();roomStatus='正在重新連�
 $('arena-reconnect').onclick=()=>{transport?.reconnect();roomStatus='正在重新連線…';if(view)renderBattle(view,1,true);};
 $('leave-room').onclick=leave;$('quit').onclick=leave;
 $('copy-code').onclick=async()=>{
-  const url=new URL(location.href);url.searchParams.set('room',roomCode);url.searchParams.set('v','100');
+  const url=new URL(location.href);url.searchParams.set('room',roomCode);url.searchParams.set('v','110');
   try{await navigator.clipboard.writeText(url.href);notice('已複製邀請連結，傳給好友即可。');}
   catch{notice('邀請房號：'+roomCode+'（此瀏覽器無法使用剪貼簿）');}
 };

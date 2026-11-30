@@ -34,7 +34,7 @@ async function exercise(expectCorrect){
     throw Error(msg);
   };
   const {SKINS}=await import('./skins.mjs?v=070');
-  const {QUESTIONS}=await import('./questions.mjs?v=090');
+  const {QUESTIONS}=await import('./questions.mjs?v=110');
   expect(SKINS.length===8,'skin catalogue missing');
   expect(QUESTIONS.length===2508&&el('bank-count').textContent==='2,508 題','expanded bank not loaded');
   expect(el('category-count').textContent.startsWith('59'),'new categories not loaded');
@@ -57,6 +57,11 @@ async function exercise(expectCorrect){
   expect(el('arena').hidden===false&&el('collection-panel').hidden===true,'battle screen not exclusive');
   expect(parseFloat(el('timer-text').textContent)<=7&&parseFloat(el('timer-text').textContent)>0,'timer still exceeds seven seconds');
   expect(el('coins').textContent===balance,'admission charged');
+  const choicesVisible=()=>{
+    const top=el('question-card').getBoundingClientRect().top,bottom=el('options').getBoundingClientRect().bottom;
+    return top>=-2&&bottom<=innerHeight+2;
+  };
+  if(innerWidth<=800)expect(choicesVisible(),'initial mobile question or options offscreen');
   const art=id=>el(id).querySelector('.battle-costume'),bubble=id=>el(id).querySelector('.avatar-speech');
   expect(art('p0').dataset.skin==='ranger'&&art('p1').dataset.skin==='scholar','two actual skins not shown');
   expect(getComputedStyle(art('p0')).backgroundImage.includes('academy-archaeologist.webp'),'wrong character illustration');
@@ -91,7 +96,12 @@ async function exercise(expectCorrect){
   const options=[...el('options').children];
   for(const option of options){const r=option.getBoundingClientRect();expect(r.right<=innerWidth+1&&r.left>=-1,'expanded option overflows viewport');}
   const choice=options.find(b=>expectCorrect?b.querySelector('.option-text').textContent===correct:b.querySelector('.option-text').textContent!==correct);
+  if(innerWidth<=800){
+    document.getElementById('options').lastElementChild.focus({preventScroll:true});
+    expect(choicesVisible(),'mobile answer options not fully visible before click');
+  }
   choice.click();
+  if(innerWidth<=800)expect(choicesVisible(),'mobile choices moved offscreen after selecting');
   const locked=el('options').querySelector('.my-choice');
   expect(locked?.getAttribute('aria-pressed')==='true','selected answer not visually locked');
   if(el('question-card').dataset.phase==='answer'){
@@ -100,6 +110,7 @@ async function exercise(expectCorrect){
   }
   expect(art('p0').classList.contains('pose-locked')||art('p0').classList.contains('pose-correct')||art('p0').classList.contains('pose-wrong'),'no locked/response pose');
   await until(()=>el('timer-text').textContent.includes('答案揭曉'),'reveal missing',9500);
+  if(innerWidth<=800)expect(choicesVisible(),'mobile choices moved offscreen during reveal');
   expect(art('p0').classList.contains(expectCorrect?'pose-correct':'pose-wrong'),'incorrect animation reaction');
   await until(()=>art('p0').querySelector('.avatar-mesh-canvas'),'actual articulated canvas missing',800);
   const canvas=art('p0').querySelector('.avatar-mesh-canvas');
@@ -339,7 +350,7 @@ try{
   await call('Page.addScriptToEvaluateOnNewDocument',{source:
     'if(location.pathname.includes("/knowledge-arena/")) localStorage.setItem("sanmao:knowledge:seen:v2",'+JSON.stringify(JSON.stringify(oldHistory))+');'
   });
-  const address='http://127.0.0.1:'+server.address().port+'/knowledge-arena/index.html?v=100';
+  const address='http://127.0.0.1:'+server.address().port+'/knowledge-arena/index.html?v=110';
   for(const [width,height,correct] of [[1440,900,true],[390,844,false]]){
     await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<500});
     await call('Page.navigate',{url:address+'&qa='+width});
@@ -358,6 +369,15 @@ try{
     if(process.env.QA_SCREENSHOT_DIR){
       const screen=await call('Page.captureScreenshot',{format:'png'});
       await writeFile(join(process.env.QA_SCREENSHOT_DIR,'reveal-'+width+'.png'),Buffer.from(screen.data,'base64'));
+    }
+    if(width<500){
+      const checkNext=await call('Runtime.evaluate',{expression:`(async()=>{
+        const el=id=>document.getElementById(id),deadline=performance.now()+7000;
+        while(el('round-number').textContent!=='第 2 / 8 題'&&performance.now()<deadline)await new Promise(r=>setTimeout(r,40));
+        return el('round-number').textContent==='第 2 / 8 題'&&el('question-card').getBoundingClientRect().top>=-2&&el('options').getBoundingClientRect().bottom<=innerHeight+2&&el('options').children.length===4;
+      })()`,awaitPromise:true,returnByValue:true});
+      assert.equal(checkNext.result.value,true,'next mobile round not fully visible');
+      console.log('PASS: 手機首題、鎖定、揭曉及下一題四個選項均維持在可視範圍');
     }
     if(correct){
       const scenes=await call('Runtime.evaluate',{expression:'('+exerciseScenes.toString()+')()',awaitPromise:true,returnByValue:true});
@@ -385,7 +405,7 @@ try{
       }
       const storage=JSON.stringify({mode:'bot',stageId:'arena',role:null,match});
       const {identifier}=await call('Page.addScriptToEvaluateOnNewDocument',{source:
-        'sessionStorage.setItem("sanmao:knowledge:room:v6",'+JSON.stringify(storage)+');'+
+        'sessionStorage.setItem("sanmao:knowledge:room:v7",'+JSON.stringify(storage)+');'+
         'localStorage.setItem("sanmao:knowledge:wallet:v1",'+JSON.stringify(JSON.stringify({balance:800,wins:0,history:[],transactions:{}}))+');'
       });
       await call('Page.navigate',{url:address+'&finished='+width+'-'+outcome});
@@ -397,6 +417,8 @@ try{
       assert.ok(ready,'result did not initialize: '+width+' '+outcome);
       const result=await call('Runtime.evaluate',{expression:'('+exerciseResult.toString()+')('+JSON.stringify(outcome)+','+JSON.stringify(match.scores)+')',awaitPromise:true,returnByValue:true});
       assert.equal(result.result?.value,'PASS',result.exceptionDetails?.exception?.description||'result QA failed');
+      const rematch=await call('Runtime.evaluate',{expression:"document.getElementById('rematch-button')?.textContent==='再來一局'&&!document.getElementById('rematch-button').disabled",returnByValue:true});
+      assert.equal(rematch.result.value,true,'rematch CTA missing or disabled');
       console.log('PASS: Chrome '+width+'x'+height+' '+outcome+' 結算狀態、分差、獎台、造型、獎勵與版面');
       if(process.env.QA_SCREENSHOT_DIR){
         const screen=await call('Page.captureScreenshot',{format:'png'});

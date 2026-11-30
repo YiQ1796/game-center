@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
+import {QUESTION_CORRECTIONS} from '../knowledge-arena/question-corrections-110.mjs';
 import {QUESTIONS} from '../knowledge-arena/questions.mjs';
 import {COUNTRIES,ELEMENTS,VOCABULARY,IDIOMS,FACTS} from '../knowledge-arena/question-data.mjs';
 
@@ -49,7 +50,7 @@ for(const [number,symbol] of ELEMENTS){
 for(const [word,meaning] of VOCABULARY)check('eng-'+word.toLowerCase(),meaning);
 IDIOMS.forEach(([,meaning],i)=>check('idiom-'+i,meaning));
 FACTS.forEach(([,prompt,answer],i)=>{
- const id='fact-'+String(i+1).padStart(3,'0');check(id,answer);assert.equal(byId.get(id).prompt,prompt);
+ const id='fact-'+String(i+1).padStart(3,'0');check(id,QUESTION_CORRECTIONS[id]?.answer??answer);assert.equal(byId.get(id).prompt,QUESTION_CORRECTIONS[id]?.prompt??prompt);
 });
 // BIPM exact name, symbol and exponent reference, checked in both directions.
 const names='quetta ronna yotta zetta exa peta tera giga mega kilo hecto deca deci centi milli micro nano pico femto atto zepto yocto ronto quecto'.split(' ');
@@ -95,7 +96,7 @@ assert.equal(mathCount,256);
 const anchors=[
  ['紙的 297 mm 長度','A5'],
  ['名稱通常指哪三種主要調味','麻油、醬油、米酒'],
- ['CPU 腳位必須','主機板插槽'],
+ ['CPU 的插座規格必須','主機板插槽'],
  ['M.2 SSD 型號中的 2280','寬 22 mm、長 80 mm'],
  ['M.2 介面上的 SSD','不一定，也可能是 SATA 規格'],
  ['USB Type-C 名稱','接頭外形'],
@@ -154,3 +155,10 @@ const referenceAnswers={
 };
 for(const [id,answer] of Object.entries(referenceAnswers))check(id,answer);
 console.log('PASS: 500 道新題、25 新分類、2,008 題既有 ID 與順序完整保留，題幹、四個不重複選項與代表性答案檢查');
+
+for(const [id,correction] of Object.entries(QUESTION_CORRECTIONS)){
+ const question=byId.get(id);assert.ok(question,id);
+ for(const [field,value] of Object.entries(correction))assert.equal(question[field],value,id+' '+field);
+}
+assert.equal(buildInfo.auditedQuestionCorrections,Object.keys(QUESTION_CORRECTIONS).length);
+console.log('PASS: KA-110 '+Object.keys(QUESTION_CORRECTIONS).length+' 道題目修訂、固定 ID、正確答案及解析');

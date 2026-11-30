@@ -1,7 +1,7 @@
-import { QUESTIONS } from './questions.mjs?v=090';
+import { QUESTIONS } from './questions.mjs?v=110';
 import {normalizeSkin} from './skins.mjs?v=050';
-export const BUILD='KA-100';
-export const PROTOCOL='sanmao-knowledge-v6';
+export const BUILD='KA-110';
+export const PROTOCOL='sanmao-knowledge-v7';
 export const ROUND_COUNT=8;
 export const ANSWER_MS=7000;
 export const REVEAL_MS=3000;

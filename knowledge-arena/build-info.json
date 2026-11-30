@@ -1,5 +1,5 @@
 {
-  "build": "KA-100",
+  "build": "KA-110",
   "questionCount": 2508,
   "categoryCount": 59,
   "arenaCount": 1,
@@ -29,7 +29,7 @@
   "uiIllustrations": 16,
   "addedQuestions": 1191,
   "questionBankRevision": "20261130",
-  "multiplayerProtocol": "sanmao-knowledge-v6",
+  "multiplayerProtocol": "sanmao-knowledge-v7",
   "answerVerdictSeals": true,
   "ornateAnswerCards": true,
   "impactAnimation": "ink-lines",
@@ -49,5 +49,8 @@
     "win",
     "loss",
     "draw"
-  ]
+  ],
+  "mobileQuestionViewport": true,
+  "friendRematch": true,
+  "auditedQuestionCorrections": 16
 }

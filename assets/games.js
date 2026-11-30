@@ -89,7 +89,7 @@ window.SANMAO_GAMES = Object.freeze([
     image: 'knowledge-arena/knowledge-cover.webp',
     imageAlt: '學者猴三毛在書房翻閱知識典籍',
     status: 'beta',
-    url: 'https://yiq1796.github.io/game-center/knowledge-arena/?v=100'
+    url: 'https://yiq1796.github.io/game-center/knowledge-arena/?v=110'
   })
 ]);
 

@@ -663,3 +663,20 @@ body{background-color:#f5efdf;background-image:linear-gradient(90deg,#f7f2e5b0,#
   .result-margin{margin-top:10px}.result-actions{margin:16px 0}
 }
 @media(prefers-reduced-motion:reduce){.result-confetti{display:none}.result-costume.rig-rendering{background-image:var(--costume-fallback)!important}}
+
+/* KA-110: maintain the mobile question viewport, including locked/revealed choices. */
+@media(max-width:800px){
+  html:has(#arena:not([hidden])){overflow-anchor:none;scroll-behavior:auto}
+  #arena:not([hidden]),#arena .question-card{overflow-anchor:none}
+}
+@media(max-width:490px){
+  .question-card{padding:12px 10px 10px}
+  .question-body{margin:7px 3px 10px;line-height:1.42}
+  .timer-track{margin:8px 2px}
+  .options{gap:7px}
+  .option,.option.selected,.option.correct,.option.wrong{min-height:54px;padding:7px 9px}
+  .option-verdict{width:39px;height:39px}
+}
+.result-actions{flex-wrap:wrap}
+.rematch-status{text-align:center;color:#496142;font-size:.9rem;line-height:1.5;margin:-6px 0 16px}
+#rematch-button{min-width:124px}
