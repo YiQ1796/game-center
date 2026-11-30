@@ -1,4 +1,4 @@
-import {BUILD,PROTOCOL,STAGES,ROUND_COUNT,ANSWER_MS,PREVIEW_MS,REVEAL_MS,stageById,validRoomCode,cleanName,streakMultiplier,createMatch,advance,submitAnswer,publicView} from './core.mjs';
+import {BUILD,PROTOCOL,STAGES,ROUND_COUNT,ANSWER_MS,TOTAL_QUESTIONS,normalizeSeen,rememberQuestions,encodeSeen,decodeSeen,stageById,validRoomCode,cleanName,streakMultiplier,createMatch,advance,submitAnswer,publicView} from './core.mjs?v=020';
 import {PeerRoom} from './peer-room.mjs';
 
 const $=id=>document.getElementById(id);
@@ -8,7 +8,7 @@ const setHidden=(id,hidden)=>$(id).hidden=hidden;
 const now=()=>Date.now();
 const uid=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
 const roomId=()=>String(crypto.getRandomValues(new Uint32Array(1))[0]%1000000).padStart(6,'0');
-const NAME_KEY='sanmao:knowledge:profile:v1',SESSION_KEY='sanmao:knowledge:room:v1',WALLET_KEY='sanmao:knowledge:wallet:v1';
+const NAME_KEY='sanmao:knowledge:profile:v1',SESSION_KEY='sanmao:knowledge:room:v2',WALLET_KEY='sanmao:knowledge:wallet:v1',SEEN_KEY='sanmao:knowledge:seen:v2';
 const randomNames=['疾風的香蕉皮','冷靜的地瓜球','不想讀書的天才','暴走的猴頭菇','全靠直覺的王者','宇宙第一猜題員','有點聰明的豬','斷線的腦細胞','答非所問的勇者','香蕉研究博士','考試只寫名字','過期的知識王'];
 const taunts=['你的腦袋是不是還在載入？','香蕉都熟了，你答了沒？','這手速，我去泡杯茶都來得及。','我閉著眼都不一定答得對，你居然答對了！','知識是力量，亂猜是勇氣。','不要慌，下一題還能翻盤！','這題你會嗎？不會我也不會。','別急，香蕉幣先交給我保管。'];
 const pick=list=>list[Math.floor(Math.random()*list.length)];
@@ -22,6 +22,15 @@ function getWallet(){
   return value;
 }
 let wallet=getWallet();
+let seenIds=normalizeSeen(read('localStorage',SEEN_KEY,[])),guestSeenIds=[];
+function remember(ids){
+  seenIds=rememberQuestions(rememberQuestions(seenIds,read('localStorage',SEEN_KEY,[])),ids);
+  write('localStorage',SEEN_KEY,seenIds);
+}
+function currentSeen(){
+  seenIds=rememberQuestions(seenIds,read('localStorage',SEEN_KEY,[]));
+  return seenIds;
+}
 let storageWarningShown=false;
 function storeWallet(){
   if(!write('localStorage',WALLET_KEY,wallet)&&!storageWarningShown){storageWarningShown=true;notice('此瀏覽器限制本機儲存，戰績與香蕉幣將無法跨重新整理保留。',true);}
@@ -46,9 +55,9 @@ function settle(view,seat){
 let mode='lobby',stageId=STAGES[0].id,roomCode='',role=null,transport=null,hostConnection=null;
 let hostName='',guestName='',guestToken=null,token=null,guestReady=false,guestConnected=false;
 let roomStatus='',match=null,view=null,clockOffset=0,botPlan=null,lastRenderKey='',pendingAnswer=null;
-let tauntAt=0,remoteTauntAt=0,lastStateAt=0,lastHeartbeat=0,hostAlive=true,receivedLobby=null;
+let lastSeenView='',tauntAt=0,remoteTauntAt=0,lastStateAt=0,lastHeartbeat=0,hostAlive=true,receivedLobby=null;
 const session=()=>({
-  mode,stageId,roomCode,role,hostName,guestName,guestToken,token,guestReady,match:role==='host'||mode==='bot'?match:null,botPlan});
+  mode,stageId,roomCode,role,hostName,guestName,guestToken,token,guestReady,guestSeenIds,match:role==='host'||mode==='bot'?match:null,botPlan});
 function persist(){write('sessionStorage',SESSION_KEY,mode==='lobby'?null:session());}
 function notice(message,error=false){$('notice').textContent=message;$('notice').classList.toggle('error',error);setHidden('notice',!message);}
 function setBanter(message){$('banter').textContent=message;}
@@ -72,24 +81,18 @@ function renderWallet(){
   }
   if(rescue)rescue.hidden=wallet.balance>=STAGES[0].fee;
 }
-function renderStages(){
-  $('stage-list').replaceChildren();
-  STAGES.forEach(stage=>{
-    const node=e('button','stage'+(stage.id===stageId?' active':''));node.dataset.stage=stage.id;node.setAttribute('aria-pressed',String(stage.id===stageId));
-    const text=e('div');text.append(e('div','stage-name',stage.name),e('div','stage-sub',stage.subtitle+' · '+['','★☆☆','★★☆','★★★'][stage.level]));
-    const fee=e('div','stage-fee','🍌 '+stage.fee);fee.append(e('small','','每人入場費'));
-    node.append(e('div','stage-icon',stage.icon),text,fee);
-    node.onclick=()=>{stageId=stage.id;renderStages();notice('');};$('stage-list').append(node);
-  });
+function renderArena(){
+  $('bank-count').textContent=fmt(TOTAL_QUESTIONS)+' 題';
+  $('arena-fee').textContent='🍌 '+stageById().fee;
 }
 function setScreen(screen){
   for(const id of ['lobby','room','arena','result'])setHidden(id,id!==screen);
   setHidden('hero',screen!=='lobby');setHidden('history-panel',screen!=='lobby');
 }
-function eligible(){if(wallet.balance>=stageById(stageId).fee)return true;notice('香蕉幣不足以進入這個擂台，請選擇其他關卡。',true);return false;}
+function eligible(){if(wallet.balance>=stageById(stageId).fee)return true;notice('香蕉幣不足以進入這個擂台，可領取救濟香蕉幣後再戰。',true);return false;}
 function lobby(){
-  transport?.close();transport=null;hostConnection=null;mode='lobby';role=null;match=null;view=null;botPlan=null;guestToken=null;token=null;guestName='';guestReady=false;guestConnected=false;receivedLobby=null;pendingAnswer=null;
-  lastRenderKey='';lastStateAt=0;hostAlive=true;roomStatus='';persist();setScreen('lobby');renderStages();renderWallet();
+  transport?.close();transport=null;hostConnection=null;mode='lobby';role=null;match=null;view=null;botPlan=null;guestToken=null;token=null;guestName='';guestReady=false;guestConnected=false;guestSeenIds=[];receivedLobby=null;pendingAnswer=null;
+  lastRenderKey='';lastStateAt=0;hostAlive=true;roomStatus='';persist();setScreen('lobby');renderArena();renderWallet();
 }
 function sendGuest(type,payload={}){
   return transport?.sendGuest({type,protocol:PROTOCOL,...payload})||false;
@@ -133,10 +136,10 @@ function createTransport(){
       if(!match)renderRoom();else renderBattle(publicView(match,0),0,true);
       persist();
     },
-    onGuestOpen(){sendGuest('hello',{name:guestName,token});},
+    onGuestOpen(){sendGuest('hello',{name:guestName,token,seen:encodeSeen(currentSeen())});},
     onGuestMessage:onGuestMessage
   };
-  return new PeerRoom(handlers,{namespace:'sanmao-knowledge-v1'});
+  return new PeerRoom(handlers,{namespace:PROTOCOL});
 }
 async function openHost({restore=false}={}){
   if(!restore){
@@ -160,15 +163,15 @@ function onHostMessage(msg,conn){
     if(typeof msg.token!=='string'||!/^([0-9a-f]{32})$/.test(msg.token))return;
     if(guestToken&&guestToken!==msg.token){sendHost(conn,'reject',{reason:'此房間已滿。'});return;}
     if(guestToken===msg.token&&hostConnection&&hostConnection!==conn){const old=hostConnection;hostConnection=null;try{old.close();}catch{}}
-    hostConnection=conn;guestToken=msg.token;guestName=cleanName(msg.name);guestConnected=true;roomStatus='好友已入座！';
+    hostConnection=conn;guestToken=msg.token;guestName=cleanName(msg.name);guestConnected=true;guestSeenIds=decodeSeen(msg.seen);roomStatus='好友已入座！';
     sendHost(conn,'welcome',{lobby:lobbyInfo(),view:publicView(match,1)});
     persist();if(match)renderBattle(publicView(match,0),0,true);else renderRoom();return;
   }
   if(conn!==hostConnection)return;
   if(msg.type==='ping'){sendHost(conn,'pong',{serverNow:now()});return;}
-  if(msg.type==='ready'&&!match){guestReady=msg.ready===true&&msg.canPay===true;hostSync();}
+  if(msg.type==='ready'&&!match){guestReady=msg.ready===true&&msg.canPay===true;guestSeenIds=decodeSeen(msg.seen);hostSync();}
   if(msg.type==='answer'&&match&&msg.id===match.id){
-    if(submitAnswer(match,1,msg.choice,msg.round,now())){advance(match,now());hostSync();}
+    if(submitAnswer(match,1,msg.choice,msg.round,now())){hostSync();}
     else broadcast();
   }
   if(msg.type==='taunt'&&now()-remoteTauntAt>=2500&&Number.isInteger(msg.index)&&msg.index>=0&&msg.index<taunts.length){remoteTauntAt=now();setBanter(guestName+'：'+taunts[msg.index]);}
@@ -180,7 +183,7 @@ function onGuestMessage(msg){
   if(msg.type==='pong'){const wasAlive=hostAlive;hostAlive=true;lastStateAt=now();if(!wasAlive){if(view)renderBattle(view,1,true);else renderRoom();}return;}
   if(msg.type==='taunt'&&Number.isInteger(msg.index)&&msg.index>=0&&msg.index<taunts.length){setBanter((receivedLobby?.hostName||'房主')+'：'+taunts[msg.index]);return;}
   if(!['welcome','state'].includes(msg.type)||!msg.lobby||!STAGES.some(s=>s.id===msg.lobby.stageId))return;
-  if(msg.view&&(!/^[0-9a-f]{32}$/.test(msg.view.id)||!['preview','answer','reveal','finished'].includes(msg.view.phase)||!STAGES.some(s=>s.id===msg.view.stageId)||!Array.isArray(msg.view.scores)||!Array.isArray(msg.view.locked)||!Array.isArray(msg.view.selected)||!Array.isArray(msg.view.names)||!Array.isArray(msg.view.correctCounts)||!Array.isArray(msg.view.streaks)||!Array.isArray(msg.view.bestStreaks)||!Array.isArray(msg.view.choices)||!Array.isArray(msg.view.gain)||!Array.isArray(msg.view.roundLog)))return;
+  if(msg.view&&(!/^[0-9a-f]{32}$/.test(msg.view.id)||!['answer','reveal','finished'].includes(msg.view.phase)||!STAGES.some(s=>s.id===msg.view.stageId)||!Array.isArray(msg.view.scores)||!Array.isArray(msg.view.locked)||!Array.isArray(msg.view.selected)||!Array.isArray(msg.view.names)||!Array.isArray(msg.view.correctCounts)||!Array.isArray(msg.view.streaks)||!Array.isArray(msg.view.bestStreaks)||!Array.isArray(msg.view.choices)||!Array.isArray(msg.view.gain)||!Array.isArray(msg.view.roundLog)))return;
   if(msg.type==='welcome')transport.confirmJoined();
   hostAlive=true;lastStateAt=now();receivedLobby=msg.lobby;stageId=msg.lobby.stageId;hostName=cleanName(msg.lobby.hostName);roomStatus='已入座，等待對戰開始。';persist();
   if(msg.view){
@@ -194,26 +197,26 @@ function onGuestMessage(msg){
 function startHostMatch(){
   if(!guestConnected||!guestReady||!hostConnection||!eligible())return;
   const id=uid();if(!charge(id,stageById(stageId).fee))return;
-  match=createMatch({id,stageId,names:[hostName,guestName]});guestReady=false;lastRenderKey='';setBanter('準備！猴三毛正在翻開第一道題目。');hostSync();
+  match=createMatch({id,stageId,names:[hostName,guestName],seenIds:currentSeen(),guestSeenIds});remember(match.deck.map(q=>q.id));guestReady=false;lastRenderKey='';setBanter('準備！猴三毛正在翻開第一道題目。');hostSync();
 }
 function startBot(){
   if(!eligible())return;
   const id=uid();if(!charge(id,stageById(stageId).fee))return;
-  mode='bot';role=null;match=createMatch({id,stageId,names:[nickname(),['','香蕉助教','古城智者','腦力猴王'][stageById(stageId).level]]});
+  mode='bot';role=null;match=createMatch({id,stageId,names:[nickname(),'學者猴三毛'],seenIds:currentSeen()});remember(match.deck.map(q=>q.id));
   view=publicView(match,0);botPlan=null;lastRenderKey='';setBanter('來吧！可別被關主小看。');persist();applyView(view,0);
 }
 function planBot(){
   const stage=stageById(match.stageId),q=match.deck[match.index];
   const correct=Math.random()<stage.accuracy;
   const choices=[0,1,2,3].filter(i=>i!==q.correct);
-  return {index:match.index,choice:correct?q.correct:pick(choices),due:match.started+Math.round(1200+Math.random()*(stage.level===1?6900:stage.level===2?5100:3500))};
+  return {index:match.index,choice:correct?q.correct:pick(choices),due:match.started+Math.round(1200+Math.random()*(5900))};
 }
 function tick(){
   if((role==='host'||mode==='bot')&&match&&match.phase!=='finished'){
     let changed=false;
     if(mode==='bot'&&match.phase==='answer'&&!match.answers[1]){
       if(!botPlan||botPlan.index!==match.index){botPlan=planBot();persist();}
-      if(now()>=botPlan.due)changed=submitAnswer(match,1,botPlan.choice,match.index,botPlan.due)||changed;
+      if(now()>=botPlan.due)changed=submitAnswer(match,1,botPlan.choice,match.index,botPlan.due,now())||changed;
     }
     changed=advance(match,now())||changed;
     if(changed){if(role==='host')hostSync();else{persist();view=publicView(match,0);applyView(view,0);}}
@@ -222,13 +225,17 @@ function tick(){
     if(now()-lastHeartbeat>3000){lastHeartbeat=now();sendGuest('ping');}
     if(hostAlive&&now()-lastStateAt>11000){hostAlive=false;roomStatus='房主連線中斷，重連後會同步進度。';if(view)renderBattle(view,1,true);else renderRoom();}
   }
-  if(view?.phase==='answer'||view?.phase==='preview'||view?.phase==='reveal')updateTimer(view);
+  if(view?.phase==='answer'||view?.phase==='reveal')updateTimer(view);
 }
 function updateTimer(v){
+  const revealed=v.phase==='reveal';
   const remaining=Math.max(0,v.deadline-(now()+(role==='guest'?clockOffset:0)));
-  const limit=v.phase==='answer'?ANSWER_MS:v.phase==='preview'?PREVIEW_MS:REVEAL_MS;
-  const bar=$('timer-bar');bar.style.width=Math.max(0,Math.min(100,remaining/limit*100))+'%';bar.classList.toggle('urgent',v.phase==='answer'&&remaining<3000);
-  $('timer-text').textContent=(remaining/1000).toFixed(1);
+  const bar=$('timer-bar');bar.style.width=(revealed?100:Math.max(0,Math.min(100,remaining/ANSWER_MS*100)))+'%';
+  bar.classList.toggle('urgent',!revealed&&remaining<3000);
+  bar.classList.toggle('revealed',revealed);
+  $('timer-text').classList.toggle('revealed',revealed);
+  $('timer-text').textContent=revealed?'✓ 正解揭曉':(remaining/1000).toFixed(1);
+  setHidden('timer-unit',revealed);
 }
 function playerCard(id,v,seat,localSeat){
   const node=$(id);node.replaceChildren();
@@ -238,6 +245,10 @@ function playerCard(id,v,seat,localSeat){
   node.append(detail);if(v.phase==='reveal'&&v.gain[seat])node.append(e('div','score-gain','+'+fmt(v.gain[seat])));
 }
 function applyView(v,seat){
+  if(role==='guest'&&v.questionId&&lastSeenView!==v.id+':'+v.index){
+    lastSeenView=v.id+':'+v.index;remember([v.questionId]);
+  }
+  if(role==='guest'&&v.phase==='finished')remember(v.roundLog.map(q=>q.questionId));
   if(v.phase==='finished'){
     settle(v,seat);renderResult(v,seat);return;
   }
@@ -254,9 +265,6 @@ function renderBattle(v,seat,force=false){
   playerCard('p0',v,seat,seat);playerCard('p1',v,1-seat,seat);
   setHidden('special',v.index!==ROUND_COUNT-1);setHidden('arena-reconnect',role!=='guest'||hostAlive);
   $('category').textContent=v.category;const body=$('question-body');const options=$('options');const feedback=$('answer-feedback');body.replaceChildren();options.replaceChildren();feedback.replaceChildren();
-  if(v.phase==='preview'){
-    const preview=e('div','preview-content');preview.append(e('small','','本題領域即將揭曉'),e('b','',v.category),e('small','','準備好你的手速！'));body.append(preview);$('battle-status').textContent='題目預告';
-  }else{
     body.textContent=v.prompt;
     const selected=v.selected[seat],opponentLocked=v.locked[1-seat];
     $('battle-status').textContent=v.phase==='reveal'?'答案揭曉':v.locked[seat]?'已鎖定答案，等待對方':opponentLocked?'對手已經作答！':'搶答中・時間就是分數';
@@ -277,7 +285,6 @@ function renderBattle(v,seat,force=false){
       feedback.append(e('strong','',good?'答對了！ +'+fmt(v.gain[seat])+' 分　':selected===null?'時間到！　':'答錯了！　'),e('span','',v.explanation));
       setBanter(good?(v.streaks[seat]>2?'連答爆發！這腦袋是開外掛了嗎？':'漂亮！香蕉幣正在向你招手。'):'呃……這顆香蕉可能還沒熟。');
     }else if(v.locked[seat]||pendingAnswer)feedback.textContent='答案已送出，揭曉前不顯示對手選項。';
-  }
   updateTimer(v);if(first)window.scrollTo({top:0,behavior:'instant'});
 }
 function answer(choice){
@@ -289,7 +296,7 @@ function answer(choice){
     pendingAnswer=msg;renderBattle(view,1,true);
   }else{
     if(submitAnswer(match,0,choice,match.index,now())){
-      advance(match,now());if(role==='host')hostSync();else{persist();view=publicView(match,0);applyView(view,0);}
+      if(role==='host')hostSync();else{persist();view=publicView(match,0);applyView(view,0);}
     }
   }
 }
@@ -328,15 +335,15 @@ $('ready').onclick=()=>{
   if(role==='host')startHostMatch();
   else if(receivedLobby){
     const canPay=wallet.balance>=stageById(receivedLobby.stageId).fee;
-    if(!canPay){notice('香蕉幣不足，請選擇較低入場費的房間。',true);return;}
-    if(!sendGuest('ready',{ready:!receivedLobby.guestReady,canPay}))notice('無法送出準備狀態，請重新連線。',true);
+    if(!canPay){notice('香蕉幣不足，請返回大廳領取救濟香蕉幣。',true);return;}
+    if(!sendGuest('ready',{ready:!receivedLobby.guestReady,canPay,seen:encodeSeen(currentSeen())}))notice('無法送出準備狀態，請重新連線。',true);
   }
 };
 $('reconnect').onclick=()=>{transport?.reconnect();roomStatus='正在重新連線…';renderRoom();};
 $('arena-reconnect').onclick=()=>{transport?.reconnect();roomStatus='正在重新連線…';if(view)renderBattle(view,1,true);};
 $('leave-room').onclick=leave;$('quit').onclick=leave;
 $('copy-code').onclick=async()=>{
-  const url=new URL(location.href);url.searchParams.set('room',roomCode);url.searchParams.set('v','010');
+  const url=new URL(location.href);url.searchParams.set('room',roomCode);url.searchParams.set('v','020');
   try{await navigator.clipboard.writeText(url.href);notice('已複製邀請連結，傳給好友即可。');}
   catch{notice('邀請房號：'+roomCode+'（此瀏覽器無法使用剪貼簿）');}
 };
@@ -352,10 +359,10 @@ document.addEventListener('keydown',event=>{
 });
 window.addEventListener('pagehide',persist);
 const invite=new URLSearchParams(location.search).get('room');if(validRoomCode(invite))$('room-input').value=invite;
-renderStages();renderWallet();
+renderArena();renderWallet();
 const saved=read('sessionStorage',SESSION_KEY,null);
 if(saved&&['bot','host','guest'].includes(saved.mode)&&(!validRoomCode(invite)||invite===saved.roomCode)){
-  ({mode,stageId,roomCode,role,hostName,guestName,guestToken,token,guestReady,match,botPlan}=saved);
+  ({mode,stageId,roomCode,role,hostName,guestName,guestToken,token,guestReady,guestSeenIds=[],match,botPlan}=saved);
   if(mode==='bot'&&match){view=publicView(match,0);applyView(view,0);}
   else if(mode==='host'&&validRoomCode(roomCode))openHost({restore:true});
   else if(mode==='guest'&&validRoomCode(roomCode)&&token)openGuest(roomCode,{restore:true});

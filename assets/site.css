@@ -67,11 +67,8 @@
 @media(max-width:890px){.mystery-showcase{min-height:220px}}
 @media(prefers-reduced-motion:reduce){.mystery-showcase:before{animation:none}}
 
-/* Knowledge Arena: original mascot asset displayed whole without crop. */
+/* Knowledge Arena: full-bleed illustrated cover, matching the other games. */
 .game-knowledge-arena{background:linear-gradient(135deg,#e9ebd5,#f6e3b4);border-color:#d3d5ad}
-.game-knowledge-arena .game-card-visual{background:radial-gradient(ellipse,#f9d890 15%,#c5c99a 95%);margin:9px;border-radius:13px;align-items:center;justify-content:center}
-.game-knowledge-arena .game-illustration{object-fit:contain;object-position:center;padding:8px;max-height:258px;min-height:0}
+.game-knowledge-arena .game-illustration{object-fit:cover;object-position:center center}
 .game-knowledge-arena h3{white-space:normal;font-size:clamp(23px,2.1vw,32px)}
-.game-knowledge-arena .game-card-detail{padding-left:10px}
-@media(max-width:890px){.game-knowledge-arena .game-card-visual{margin:9px 9px 0}.game-knowledge-arena .game-illustration{height:100%;max-height:220px}}
-
+@media(max-width:890px){.game-knowledge-arena .game-illustration{object-position:center 43%}}

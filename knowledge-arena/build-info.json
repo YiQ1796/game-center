@@ -1,1 +1,9 @@
-{"build":"KA-010","version":"0.1.0","status":"beta","questionCount":98,"categories":9,"rounds":8}
+{
+  "build": "KA-020",
+  "questionCount": 1317,
+  "categoryCount": 16,
+  "arenaCount": 1,
+  "rounds": 8,
+  "seconds": 10,
+  "immediateReveal": true
+}

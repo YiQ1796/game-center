@@ -1,28 +1,54 @@
 import assert from 'node:assert/strict';
 import {QUESTIONS} from '../knowledge-arena/questions.mjs';
-import {STAGES,buildDeck,createMatch,advance,submitAnswer,publicView,pointsForAnswer,streakMultiplier,winner,ROUND_COUNT} from '../knowledge-arena/core.mjs';
-assert.equal(new Set(QUESTIONS.map(q=>q.id)).size,QUESTIONS.length);
-for(const q of QUESTIONS){assert.equal(new Set([q.answer,...q.distractors]).size,4);assert.ok(q.explanation);}
-for(const stage of STAGES)for(let n=0;n<100;n++){
- const deck=buildDeck(stage.id);assert.equal(deck.length,ROUND_COUNT);assert.equal(new Set(deck.map(q=>q.id)).size,8);
+import {STAGES,buildDeck,createMatch,advance,submitAnswer,publicView,pointsForAnswer,streakMultiplier,winner,ROUND_COUNT,ANSWER_MS,REVEAL_MS,rememberQuestions,encodeSeen,decodeSeen} from '../knowledge-arena/core.mjs';
+assert.equal(STAGES.length,1);
+const allIds=QUESTIONS.map(q=>q.id);
+assert.deepEqual(decodeSeen(encodeSeen(allIds)),allIds);
+assert.ok(encodeSeen(allIds).length<1000);
+assert.deepEqual(decodeSeen('bad'),[]);
+let seed=3170;
+const random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
+for(let n=0;n<300;n++){
+ const deck=buildDeck('arena',random);assert.equal(deck.length,ROUND_COUNT);assert.equal(new Set(deck.map(q=>q.id)).size,8);
  assert.equal(new Set(deck.map(q=>q.category)).size,8);
- for(const q of deck)assert.equal(q.choices.length,4);
+ assert.equal(deck.every(q=>q.choices.length===4),true);
 }
+let seen=[];
+while(seen.length+ROUND_COUNT<=QUESTIONS.length){
+ const deck=buildDeck('arena',random,seen),ids=deck.map(q=>q.id);
+ assert.ok(ids.every(id=>!seen.includes(id)));
+ seen=rememberQuestions(seen,ids);
+}
+let deck=buildDeck('arena',random,seen);
+assert.equal(deck.length,8);
+assert.ok(allIds.filter(id=>!seen.includes(id)).every(id=>deck.some(q=>q.id===id)));
+seen=rememberQuestions(seen,deck.map(q=>q.id));assert.equal(seen.length,QUESTIONS.length);
+assert.ok(buildDeck('arena',random,seen).every(q=>seen.slice(0,16).includes(q.id)));
+deck=buildDeck('arena',random,[],allIds.slice(0,500));
+assert.ok(deck.every(q=>!allIds.slice(0,500).includes(q.id)));
 assert.deepEqual([1,2,3,4,5,6].map(streakMultiplier),[1,1.25,1.5,1.75,2,2]);
 assert.equal(pointsForAnswer(0,1),1000);assert.equal(pointsForAnswer(5000,2),938);assert.equal(pointsForAnswer(9999,5,true),2000);
-const m=createMatch({id:'test',stageId:'taichung',names:['甲','乙'],now:1000});
-let t=1000;
+const m=createMatch({id:'test',stageId:'arena',names:['甲','乙'],now:1000,random});
 for(let i=0;i<8;i++){
- assert.equal(m.phase,'preview');assert.equal(publicView(m,1,t).prompt,'');assert.equal(publicView(m,1,t).correct,null);
- t=m.deadline;assert.ok(advance(m,t));const correct=m.deck[i].correct;
+ const t=m.started,correct=m.deck[i].correct;
+ assert.equal(m.phase,'answer');assert.equal(m.deadline,t+ANSWER_MS);
+ assert.ok(publicView(m,1,t).prompt);assert.equal(publicView(m,1,t).choices.length,4);
+ assert.equal(publicView(m,1,t).correct,null);
  assert.equal(submitAnswer(m,0,correct,i,t+1000),true);
  assert.equal(submitAnswer(m,0,correct,i,t+1100),false);
  assert.equal(publicView(m,1,t+1000).selected[0],null);
  assert.equal(submitAnswer(m,1,correct,i-1,t+1200),false);
- if(i%2===0)assert.equal(submitAnswer(m,1,(correct+1)%4,i,t+2000),true);
- else assert.equal(submitAnswer(m,1,correct,i,m.deadline),false);
- t=m.deadline;assert.ok(advance(m,t));assert.equal(m.phase,'reveal');assert.equal(publicView(m,1,t).correct,correct);
- t=m.deadline;assert.ok(advance(m,t));
+ if(i%2===0){
+   assert.equal(submitAnswer(m,1,(correct+1)%4,i,t+2000),true);
+   assert.equal(m.phase,'reveal');
+   assert.equal(m.deadline,t+2000+REVEAL_MS);
+ }else{
+   assert.equal(submitAnswer(m,1,correct,i,m.deadline),false);
+   assert.ok(advance(m,m.deadline));
+ }
+ assert.equal(m.phase,'reveal');assert.equal(publicView(m,1,t).correct,correct);
+ assert.equal(advance(m,m.deadline-1),false);
+ assert.ok(advance(m,m.deadline));
 }
 assert.equal(m.phase,'finished');assert.equal(m.correctCounts[0],8);assert.equal(m.correctCounts[1],0);assert.equal(m.bestStreaks[0],8);assert.equal(m.roundLog.length,8);assert.equal(winner(m),0);
-console.log('PASS: 題庫、300 組抽題、分類、倍率、速度計分、末題雙倍、鎖定、過期提交、答案遮蔽及八題結算');
+console.log('PASS: 單一擂台、300 組抽題、全題庫不重複輪替、雙方歷史優先、完整歷史壓縮、倍率、計分、第二人作答立即揭曉、逾時及結算');

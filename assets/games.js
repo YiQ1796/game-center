@@ -85,9 +85,9 @@ window.SANMAO_GAMES = Object.freeze([
     id: 'knowledge-arena',
     name: '猴三毛・腦力擂台',
     category: '限時知識競技・好友對戰',
-    summary: '八題限時搶答，連答倍率、城市擂台和香蕉幣獎勵，與朋友決戰知識王座！',
-    image: 'knowledge-arena/sanmao-full-body.webp',
-    imageAlt: '猴三毛全身形象，準備挑戰知識擂台',
+    summary: '超過 1,300 題隨機知識挑戰，八題限時搶答、連答倍率，與朋友決戰知識王座！',
+    image: 'knowledge-arena/knowledge-cover.webp',
+    imageAlt: '學者猴三毛在書房翻閱知識典籍',
     status: 'beta',
     url: 'https://yiq1796.github.io/game-center/knowledge-arena/'
   })
