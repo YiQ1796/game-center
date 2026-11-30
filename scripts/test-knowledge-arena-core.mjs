@@ -90,10 +90,11 @@ assert.deepEqual(publicView(stylish,1).skins,['ranger','scholar']);
 assert.equal(m.phase,'finished');assert.equal(m.correctCounts[0],8);assert.equal(m.correctCounts[1],0);assert.equal(m.bestStreaks[0],8);assert.equal(m.roundLog.length,8);assert.equal(winner(m),0);
 console.log('PASS: 單一擂台、1000 組抽題、全題庫不重複輪替、雙方歷史優先、完整歷史壓縮、倍率、計分、第二人作答立即揭曉、逾時及結算');
 
-const bounds={top:400,bottom:750,height:568,maxScroll:500};
+const bounds={top:400,bottom:750,height:568,maxScroll:500,padding:8};
 assert.equal(fitQuestionScroll({...bounds,scroll:0}),190,'scroll to show all choices');
 assert.equal(fitQuestionScroll({...bounds,scroll:300}),300,'preserve already visible choice group');
 assert.equal(fitQuestionScroll({...bounds,scroll:480}),392,'show question header again');
 assert.equal(fitQuestionScroll({...bounds,bottom:1200,scroll:190}),392,'oversized question starts at question header');
 assert.equal(fitQuestionScroll({...bounds,scroll:0,maxScroll:100}),100,'clamp document bounds');
+assert.equal(fitQuestionScroll({...bounds,choiceTop:650,bottom:1000,scroll:0}),440,'prioritize all choices on compact viewport');
 console.log('PASS: 手機題目捲動定位、保留可視範圍、過長題目及頁面底部邊界');

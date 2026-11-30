@@ -1,8 +1,12 @@
 // Preserve the question's position when score cards and answer buttons are rebuilt.
 // If the complete question fits, keep it and all four choices in the visual viewport.
-export function fitQuestionScroll({scroll,top,bottom,height,maxScroll,padding=8}){
+export function fitQuestionScroll({scroll,top,choiceTop=top,bottom,height,maxScroll,padding=12}){
   const upper=top-padding,lower=bottom-height+padding;
-  const target=lower<=upper?Math.max(lower,Math.min(upper,scroll)):upper;
+  // For a very short viewport, prioritize the four choices if the full
+  // question cannot fit. Keep the question top when even the choices are taller.
+  const choiceUpper=choiceTop-padding;
+  const target=lower<=upper?Math.max(lower,Math.min(upper,scroll)):
+    lower<=choiceUpper?Math.max(lower,Math.min(choiceUpper,scroll)):upper;
   return Math.max(0,Math.min(maxScroll,target));
 }
 
@@ -22,8 +26,9 @@ export function restoreQuestionViewport(previous,card,options,newRound){
   const offset=viewport?.offsetTop||0;
   const scroll=window.scrollY,rect=card.getBoundingClientRect();
   const desired=newRound?scroll:scroll+rect.top-previous.top;
-  const target=fitQuestionScroll({scroll:desired,top:scroll+rect.top-offset,
-    bottom:scroll+options.getBoundingClientRect().bottom-offset,height,
+  const choices=options.getBoundingClientRect();
+  const target=fitQuestionScroll({scroll:desired,top:scroll+rect.top-offset,choiceTop:scroll+choices.top-offset,
+    bottom:scroll+choices.bottom-offset,height,
     maxScroll:Math.max(0,document.documentElement.scrollHeight-window.innerHeight)});
   if(Math.abs(target-scroll)>1)window.scrollTo({top:target,behavior:'auto'});
 }

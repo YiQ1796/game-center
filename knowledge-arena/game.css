@@ -668,6 +668,8 @@ body{background-color:#f5efdf;background-image:linear-gradient(90deg,#f7f2e5b0,#
 @media(max-width:800px){
   html:has(#arena:not([hidden])){overflow-anchor:none;scroll-behavior:auto}
   #arena:not([hidden]),#arena .question-card{overflow-anchor:none}
+  /* Reserve three lines for the speech, so taunt/reply wrapping cannot shift choices. */
+  .arena .avatar-speech{min-height:74px}
 }
 @media(max-width:490px){
   .question-card{padding:12px 10px 10px}

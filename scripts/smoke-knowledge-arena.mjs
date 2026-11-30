@@ -57,11 +57,10 @@ async function exercise(expectCorrect){
   expect(el('arena').hidden===false&&el('collection-panel').hidden===true,'battle screen not exclusive');
   expect(parseFloat(el('timer-text').textContent)<=7&&parseFloat(el('timer-text').textContent)>0,'timer still exceeds seven seconds');
   expect(el('coins').textContent===balance,'admission charged');
-  const choicesVisible=()=>{
-    const top=el('question-card').getBoundingClientRect().top,bottom=el('options').getBoundingClientRect().bottom;
-    return top>=-2&&bottom<=innerHeight+2;
-  };
-  if(innerWidth<=800)expect(choicesVisible(),'initial mobile question or options offscreen');
+  const questionGeometry=()=>({scrollY,viewport:innerHeight,top:el('question-card').getBoundingClientRect().top,bottom:el('options').getBoundingClientRect().bottom,score:el('p0').getBoundingClientRect().height});
+  const choicesVisible=()=>{const r=questionGeometry();return r.top>=-2&&r.bottom<=r.viewport+2;};
+  const checkChoices=label=>expect(choicesVisible(),label+' '+JSON.stringify(questionGeometry()));
+  if(innerWidth<=800)checkChoices('initial mobile question or options offscreen');
   const art=id=>el(id).querySelector('.battle-costume'),bubble=id=>el(id).querySelector('.avatar-speech');
   expect(art('p0').dataset.skin==='ranger'&&art('p1').dataset.skin==='scholar','two actual skins not shown');
   expect(getComputedStyle(art('p0')).backgroundImage.includes('academy-archaeologist.webp'),'wrong character illustration');
@@ -97,11 +96,12 @@ async function exercise(expectCorrect){
   for(const option of options){const r=option.getBoundingClientRect();expect(r.right<=innerWidth+1&&r.left>=-1,'expanded option overflows viewport');}
   const choice=options.find(b=>expectCorrect?b.querySelector('.option-text').textContent===correct:b.querySelector('.option-text').textContent!==correct);
   if(innerWidth<=800){
-    document.getElementById('options').lastElementChild.focus({preventScroll:true});
-    expect(choicesVisible(),'mobile answer options not fully visible before click');
+    checkChoices('mobile answer options not fully visible after taunt');
+    choice.focus({preventScroll:true});
+    checkChoices('mobile answer options not fully visible before click');
   }
   choice.click();
-  if(innerWidth<=800)expect(choicesVisible(),'mobile choices moved offscreen after selecting');
+  if(innerWidth<=800)checkChoices('mobile choices moved offscreen after selecting');
   const locked=el('options').querySelector('.my-choice');
   expect(locked?.getAttribute('aria-pressed')==='true','selected answer not visually locked');
   if(el('question-card').dataset.phase==='answer'){
@@ -110,7 +110,7 @@ async function exercise(expectCorrect){
   }
   expect(art('p0').classList.contains('pose-locked')||art('p0').classList.contains('pose-correct')||art('p0').classList.contains('pose-wrong'),'no locked/response pose');
   await until(()=>el('timer-text').textContent.includes('答案揭曉'),'reveal missing',9500);
-  if(innerWidth<=800)expect(choicesVisible(),'mobile choices moved offscreen during reveal');
+  if(innerWidth<=800)checkChoices('mobile choices moved offscreen during reveal');
   expect(art('p0').classList.contains(expectCorrect?'pose-correct':'pose-wrong'),'incorrect animation reaction');
   await until(()=>art('p0').querySelector('.avatar-mesh-canvas'),'actual articulated canvas missing',800);
   const canvas=art('p0').querySelector('.avatar-mesh-canvas');
@@ -350,7 +350,7 @@ try{
   await call('Page.addScriptToEvaluateOnNewDocument',{source:
     'if(location.pathname.includes("/knowledge-arena/")) localStorage.setItem("sanmao:knowledge:seen:v2",'+JSON.stringify(JSON.stringify(oldHistory))+');'
   });
-  const address='http://127.0.0.1:'+server.address().port+'/knowledge-arena/index.html?v=110';
+  const address='http://127.0.0.1:'+server.address().port+'/knowledge-arena/index.html?v=110.1';
   for(const [width,height,correct] of [[1440,900,true],[390,844,false]]){
     await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<500});
     await call('Page.navigate',{url:address+'&qa='+width});

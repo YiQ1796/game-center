@@ -1,4 +1,4 @@
-import {captureQuestionViewport,restoreQuestionViewport} from './mobile-viewport.mjs?v=110';
+import {captureQuestionViewport,restoreQuestionViewport} from './mobile-viewport.mjs?v=110.1';
 import {renderResultSummary} from './result-summary.mjs?v=100';
 import {mirroredForSide,preloadAvatarArt} from './avatar-motion.mjs?v=100';
 import {BUILD,PROTOCOL,STAGES,ROUND_COUNT,ANSWER_MS,TOTAL_QUESTIONS,TOTAL_CATEGORIES,normalizeSeen,rememberQuestions,encodeSeen,decodeSeen,stageById,validRoomCode,cleanName,streakMultiplier,createMatch,advance,submitAnswer,publicView} from './core.mjs?v=110';
@@ -348,14 +348,21 @@ function showTaunt(seat,index){
   tauntEffects.launch(seat,role==='guest'?1:0,index,remainingMs(view));
 }
 function renderSpeeches(v){
+  let viewport=null;
   for(const seat of [0,1]){
     const node=speechNodes[seat];if(!node)continue;
     const entry=speeches[seat],active=entry?.id===v.id&&entry.until>now()&&(v.phase!=='reveal'||(entry.phase==='reveal'&&entry.index===v.index));
     const state=poseState(v,seat),text=active?entry.message:autoSpeech(v,seat,state);
-    if(node.textContent!==text)node.textContent=text;
-    node.classList.toggle('taunting',active);
+    // Speech can wrap when it changes, moving the question on mobile even
+    // without a new answer packet. Preserve the same question anchor.
+    if(node.textContent!==text||node.classList.contains?.('taunting')!==Boolean(active)){
+      viewport??=captureQuestionViewport($('question-card'),$('options'));
+      if(node.textContent!==text)node.textContent=text;
+      node.classList.toggle('taunting',active);
+    }
     if(entry&&!active)speeches[seat]=null;
   }
+  if(viewport)restoreQuestionViewport(viewport,$('question-card'),$('options'),false);
 }
 function playerCard(id,v,seat,localSeat){
   const node=$(id),previousArt=node.querySelector?.('.battle-costume');
@@ -556,7 +563,7 @@ $('reconnect').onclick=()=>{transport?.reconnect();roomStatus='正在重新連�
 $('arena-reconnect').onclick=()=>{transport?.reconnect();roomStatus='正在重新連線…';if(view)renderBattle(view,1,true);};
 $('leave-room').onclick=leave;$('quit').onclick=leave;
 $('copy-code').onclick=async()=>{
-  const url=new URL(location.href);url.searchParams.set('room',roomCode);url.searchParams.set('v','110');
+  const url=new URL(location.href);url.searchParams.set('room',roomCode);url.searchParams.set('v','110.1');
   try{await navigator.clipboard.writeText(url.href);notice('已複製邀請連結，傳給好友即可。');}
   catch{notice('邀請房號：'+roomCode+'（此瀏覽器無法使用剪貼簿）');}
 };
