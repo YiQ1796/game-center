@@ -9,7 +9,7 @@ import {createMatch,submitAnswer,advance,ROUND_COUNT} from '../knowledge-arena/c
 import {QUESTIONS as TEST_BANK} from '../knowledge-arena/questions.mjs';
 
 const root=resolve(import.meta.dirname,'..');
-const mime={'.html':'text/html; charset=utf-8','.mjs':'text/javascript','.css':'text/css','.js':'text/javascript','.webp':'image/webp','.svg':'image/svg+xml'};
+const mime={'.html':'text/html; charset=utf-8','.mjs':'text/javascript','.css':'text/css','.js':'text/javascript','.webp':'image/webp','.svg':'image/svg+xml','.mp3':'audio/mpeg'};
 const server=createServer(async(req,res)=>{
   try{
     const pathname=new URL(req.url,'http://localhost').pathname;
@@ -25,6 +25,38 @@ const profile=await mkdtemp(join(tmpdir(),'quiz-chrome-'));
 const chrome=spawn(process.env.CHROME_BIN||'google-chrome',['--headless','--no-sandbox','--disable-dev-shm-usage','--no-first-run','--no-default-browser-check','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank']);
 let diagnostic='',browserError;chrome.stderr.on('data',d=>{diagnostic+=d;});chrome.on('error',e=>{browserError=e;});
 const closed=new Promise(r=>chrome.once('close',r));let ws;
+async function exerciseAudio(){
+  const {AcademyAudio}=await import('./audio-director.mjs?v=130');
+  const {CUE_TIMING}=await import('./audio/cue-timing.mjs?v=130');
+  const assert=(ok,message)=>{if(!ok)throw Error(message);};
+  const audio=new AcademyAudio({music:true,effects:true});
+  audio.unlock();
+  const deadline=performance.now()+8000;
+  while((!audio.musicSource||!audio.buffers.effects)&&performance.now()<deadline)await new Promise(r=>setTimeout(r,25));
+  assert(audio.context?.state==='running','audio gesture did not unlock context');
+  assert(audio.musicSource?.loop===true,'original background loop did not start');
+  assert(Math.abs(audio.buffers.music.duration-48)<.16,'incorrect music duration');
+  assert(Math.abs(audio.buffers.effects.duration-19.78)<.16,'incorrect cue-sprite duration');
+  const samples=audio.buffers.effects.getChannelData(0),rate=audio.buffers.effects.sampleRate;
+  for(const [name,[offset,duration]] of Object.entries(CUE_TIMING)){
+    const chunk=samples.subarray(Math.floor(offset*rate),Math.floor((offset+duration)*rate));
+    let peak=0;for(const value of chunk)peak=Math.max(peak,Math.abs(value));
+    assert(peak>.05&&peak<.99,'silent or clipped cue '+name);
+  }
+  audio.play('correct-8');assert(audio.effectSource,'8-combo cue did not start');
+  audio.setSettings({music:false,effects:true});assert(!audio.musicSource&&audio.effectSource,'music toggle affects effects');
+  audio.setSettings({music:true,effects:false});assert(audio.musicSource&&!audio.effectSource,'effects toggle affects music');
+  audio.setSettings({music:false,effects:false});await audio.context.close();
+  for(const channel of ['music','effects']){
+    const button=document.getElementById('audio-'+channel);
+    assert(button.getAttribute('aria-pressed')==='true','default setting incorrectly muted');
+    button.click();assert(button.getAttribute('aria-pressed')==='false','mute did not update');
+    assert(JSON.parse(localStorage.getItem('sanmao:knowledge:audio:v1'))[channel]===false,'mute not saved');
+    button.click();assert(button.getAttribute('aria-pressed')==='true','unmute did not update');
+  }
+  assert(document.documentElement.scrollWidth<=innerWidth+1,'audio controls cause horizontal overflow');
+  return 'PASS';
+}
 async function exercise(expectCorrect){
   const el=id=>document.getElementById(id);
   const expect=(value,msg)=>{if(!value)throw Error(msg);};
@@ -352,12 +384,12 @@ try{
   const call=(method,params={})=>new Promise((r,j)=>{const id=++seq;pending.set(id,{resolve:r,reject:j});ws.send(JSON.stringify({id,method,params}));});
   await call('Runtime.enable');await call('Page.enable');
   // Simulate a returning player who has exhausted the old bank. Every QA game
-  // must draw from the 500 added questions, not merely verify the count label.
+  // must draw from the 285 added questions, not merely verify the count label.
   const oldHistory=TEST_BANK.slice(0,2715).map(q=>q.id);
   await call('Page.addScriptToEvaluateOnNewDocument',{source:
     'if(location.pathname.includes("/knowledge-arena/")) localStorage.setItem("sanmao:knowledge:seen:v2",'+JSON.stringify(JSON.stringify(oldHistory))+');'
   });
-  const address='http://127.0.0.1:'+server.address().port+'/knowledge-arena/index.html?v=120';
+  const address='http://127.0.0.1:'+server.address().port+'/knowledge-arena/index.html?v=130';
   for(const [width,height,correct] of [[1440,900,true],[390,844,false]]){
     await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<500});
     await call('Page.navigate',{url:address+'&qa='+width});
@@ -370,6 +402,9 @@ try{
       await delay(100);
     }
     assert.ok(loaded,'lobby not loaded: '+JSON.stringify(exceptions));
+    const audioResult=await call('Runtime.evaluate',{expression:'('+exerciseAudio.toString()+')()',awaitPromise:true,returnByValue:true,userGesture:true});
+    assert.equal(audioResult.result?.value,'PASS',audioResult.exceptionDetails?.exception?.description||'audio browser test failed');
+    console.log('PASS: Chrome '+width+'x'+height+' 原創 MP3 解碼、13 段音效有聲且無削波、循環播放、漸強連答音、獨立開關與本機設定');
     const result=await call('Runtime.evaluate',{expression:'('+exercise.toString()+')('+correct+')',awaitPromise:true,returnByValue:true});
     assert.equal(result.result?.value,'PASS',result.exceptionDetails?.exception?.description||JSON.stringify(exceptions)||'browser test failed');
     console.log('PASS: Chrome '+width+'x'+height+' 八款原圖、免費作答、雙方全身造型、學院造型、背景與插畫圖示、嘲諷道具投擲與受擊、真實道具移動及'+(correct?'答對動畫':'答錯動畫'));

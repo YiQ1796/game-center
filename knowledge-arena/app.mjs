@@ -1,8 +1,9 @@
+import {AcademyAudio,AnswerSoundTracker,AUDIO_SETTINGS_KEY} from './audio-director.mjs?v=130';
 import {emptySeries,normalizeSeries,recordFinishedMatch,seriesLeader} from './series-stats.mjs?v=110.3';
 import {captureQuestionViewport,restoreQuestionViewport,settleQuestionViewport} from './mobile-viewport.mjs?v=110.2';
 import {renderResultSummary} from './result-summary.mjs?v=100';
 import {mirroredForSide,preloadAvatarArt} from './avatar-motion.mjs?v=100';
-import {BUILD,PROTOCOL,STAGES,ROUND_COUNT,ANSWER_MS,TOTAL_QUESTIONS,TOTAL_CATEGORIES,normalizeSeen,rememberQuestions,encodeSeen,decodeSeen,stageById,validRoomCode,cleanName,streakMultiplier,createMatch,advance,submitAnswer,publicView} from './core.mjs?v=120';
+import {BUILD,PROTOCOL,STAGES,ROUND_COUNT,ANSWER_MS,TOTAL_QUESTIONS,TOTAL_CATEGORIES,normalizeSeen,rememberQuestions,encodeSeen,decodeSeen,stageById,validRoomCode,cleanName,streakMultiplier,createMatch,advance,submitAnswer,publicView} from './core.mjs?v=130';
 import {ReactionDirector,reactionSpeech} from './reactions.mjs?v=100';
 import {SKINS,DEFAULT_SKIN,WIN_REWARD,getSkin,normalizeSkin,normalizeInventory,selectSkin,resultReward} from './skins.mjs?v=070';
 import {preloadReactionArt} from './reaction-art.mjs?v=050';
@@ -47,6 +48,32 @@ function getWallet(){
   if(!Number.isSafeInteger(value.wins))value.wins=value.history.filter(x=>x.result==='win').length;
   return normalizeInventory(value);
 }
+const audio=new AcademyAudio(read('localStorage',AUDIO_SETTINGS_KEY,{}));
+const answerSounds=new AnswerSoundTracker();
+function renderAudioControls(){
+  for(const [channel,label] of [['music','配樂'],['effects','音效']]){
+    const button=$('audio-'+channel),enabled=audio.settings[channel];
+    button.setAttribute('aria-pressed',String(enabled));
+    button.title=label+(enabled?'：開啟（點擊關閉）':'：關閉（點擊開啟）');
+    $('audio-'+channel+'-label').textContent=label+(enabled?'':'關');
+  }
+}
+for(const channel of ['music','effects'])$('audio-'+channel).onclick=()=>{
+  audio.setSettings({...audio.settings,[channel]:!audio.settings[channel]});
+  write('localStorage',AUDIO_SETTINGS_KEY,audio.settings);renderAudioControls();audio.unlock();
+};
+renderAudioControls();
+// Browser media activation must happen in the gesture, not in a network reply.
+// Capture before starting a match; audio toggle buttons handle their own state.
+document.addEventListener('click',event=>{
+  if(!event.target?.closest?.('.audio-controls'))audio.unlock();
+},true);
+document.addEventListener('keydown',event=>{
+  if(!event.target?.closest?.('.audio-controls'))audio.unlock();
+},true);
+document.addEventListener('visibilitychange',()=>audio.setHidden(document.hidden));
+window.addEventListener('pagehide',()=>audio.setHidden(true));
+window.addEventListener('pageshow',()=>audio.setHidden(document.hidden));
 let wallet=getWallet();
 function refreshWallet(){const latest=read('localStorage',WALLET_KEY,null);if(latest&&Number.isSafeInteger(latest.balance)&&latest.balance>=0&&Array.isArray(latest.history)&&latest.transactions&&typeof latest.transactions==='object')wallet=getWallet();return wallet;}
 let seenIds=normalizeSeen(read('localStorage',SEEN_KEY,[])),guestSeenIds=[];
@@ -151,6 +178,7 @@ function renderArena(){
   iconText($('win-reward'),'coin','+'+WIN_REWARD);
 }
 function setScreen(screen){
+  if(screen==='lobby'||screen==='room'){answerSounds.reset();audio.clearEffects();}
   for(const id of ['lobby','room','arena','result'])setHidden(id,id!==screen);
   setHidden('hero',screen!=='lobby');setHidden('history-panel',screen!=='lobby');setHidden('collection-panel',screen!=='lobby');
 }
@@ -405,6 +433,7 @@ function playerCard(id,v,seat,localSeat){
   node.append(character,stats);
 }
 function applyView(v,seat){
+  const cue=answerSounds.observe(v,seat);if(cue)audio.play(cue);
   if(role==='guest'&&v.questionId&&lastSeenView!==v.id+':'+v.index){
     lastSeenView=v.id+':'+v.index;remember([v.questionId]);
   }
@@ -602,7 +631,7 @@ $('reconnect').onclick=()=>{transport?.reconnect();roomStatus='正在重新連�
 $('arena-reconnect').onclick=()=>{transport?.reconnect();roomStatus='正在重新連線…';if(view)renderBattle(view,1,true);};
 $('leave-room').onclick=leave;$('quit').onclick=leave;
 $('copy-code').onclick=async()=>{
-  const url=new URL(location.href);url.searchParams.set('room',roomCode);url.searchParams.set('v','120');
+  const url=new URL(location.href);url.searchParams.set('room',roomCode);url.searchParams.set('v','130');
   try{await navigator.clipboard.writeText(url.href);notice('已複製邀請連結，傳給好友即可。');}
   catch{notice('邀請房號：'+roomCode+'（此瀏覽器無法使用剪貼簿）');}
 };
@@ -620,7 +649,7 @@ document.addEventListener('keydown',event=>{
   if(/^[1-4]$/.test(event.key)){event.preventDefault();answer(Number(event.key)-1);}
 });
 window.addEventListener('pagehide',persist);
-window.addEventListener('storage',event=>{if(event.key===WALLET_KEY){refreshWallet();renderWallet();}});
+window.addEventListener('storage',event=>{if(event.key===WALLET_KEY){refreshWallet();renderWallet();}if(event.key===AUDIO_SETTINGS_KEY){audio.setSettings(read('localStorage',AUDIO_SETTINGS_KEY,{}));renderAudioControls();}});
 const invite=new URLSearchParams(location.search).get('room');if(validRoomCode(invite))$('room-input').value=invite;
 renderArena();renderWallet();
 const saved=read('sessionStorage',SESSION_KEY,null);

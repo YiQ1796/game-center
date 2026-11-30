@@ -1,5 +1,5 @@
 {
-  "build": "KA-120",
+  "build": "KA-130",
   "questionCount": 3000,
   "categoryCount": 65,
   "arenaCount": 1,
@@ -56,5 +56,10 @@
   "seriesStandings": true,
   "questionFamilyCount": 8,
   "balancedQuestionFamilies": true,
-  "datedNewsQuestions": 92
+  "datedNewsQuestions": 92,
+  "backgroundMusic": true,
+  "originalMusicSeconds": 48,
+  "audioCueCount": 13,
+  "comboAudioLevels": 8,
+  "audioControls": true
 }

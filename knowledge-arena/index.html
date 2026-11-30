@@ -4,16 +4,21 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#213b2f"><meta name="description" content="猴三毛的雙人限時知識競技，與好友同題搶答！">
 <title>猴三毛・腦力擂台</title>
-<link rel="stylesheet" href="./game.css?v=110.3">
+<link rel="stylesheet" href="./game.css?v=130">
 <script defer src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js" integrity="sha512-XEKeWX+mI3Ov+tg2evDlVQFzVOIp4T8J3cNcCEPaEUGpxJV3eZaN8rHuvnFPvQpGJBHPmrozJDMpm2xcDvtmyQ==" crossorigin="anonymous"></script>
-<script type="module" src="./app.mjs?v=120"></script>
+<script type="module" src="./app.mjs?v=130"></script>
 </head>
 <body>
 <header class="topbar"><div class="frame top-inner">
 <a class="back" href="https://yiq1796.github.io/game-center/#games">← 遊戲中心</a>
 <div class="brand"><span class="brand-mark">問</span> 猴三毛遊戲館</div>
+<div class="top-actions">
+<div class="audio-controls" role="group" aria-label="遊戲音訊">
+<button type="button" id="audio-music" class="audio-toggle" aria-pressed="true" aria-label="背景配樂"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13M9 8l12-2"/><ellipse cx="6" cy="18" rx="3" ry="2.5"/><ellipse cx="18" cy="16" rx="3" ry="2.5"/></svg><span id="audio-music-label">配樂</span></button>
+<button type="button" id="audio-effects" class="audio-toggle" aria-pressed="true" aria-label="答題音效"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9v6h4l5 4V5L7 9H3zm13-1a5.5 5.5 0 0 1 0 8m3-11a9 9 0 0 1 0 14"/></svg><span id="audio-effects-label">音效</span></button>
+</div>
 <div class="wallet"><img class="game-icon" src="./art/ui-coin.webp" alt="" aria-hidden="true" draggable="false"><strong id="coins">1,000</strong><small>香蕉幣</small></div>
-</div></header>
+</div></div></header>
 <main class="frame" id="main">
 <section class="hero" id="hero">
 <div class="hero-ornament" aria-hidden="true"></div>
@@ -64,7 +69,7 @@
 <section id="result" class="result-panel" hidden></section>
 <section id="history-panel" class="history-panel"><div class="section-header"><div><span class="kicker">YOUR RECORD</span><h2>最近戰績</h2></div><span class="section-note">僅儲存在目前瀏覽器</span></div><div id="history"></div></section>
 </main>
-<footer class="frame footer"><span>猴三毛・腦力擂台 / 繁體中文</span><span>測試版本 KA-120</span></footer>
+<footer class="frame footer"><span>猴三毛・腦力擂台 / 繁體中文</span><span>測試版本 KA-130</span></footer>
 <dialog id="rule-dialog"><div class="dialog-head"><h2>擂台規則</h2><button class="button ghost" id="close-rules">關閉 ✕</button></div>
 <ol><li>每局 8 題，雙方同時收到題目與四個選項。</li><li>領域標籤與題目同時顯示，作答限時 7 秒；兩人都鎖定答案即刻揭曉。答錯或超時均為 0 分。</li><li>答對時以 500～1,000 基礎分計算，越早作答分數越高。</li><li>連續答對 2、3、4、5 題分別為 1.25、1.5、1.75、2 倍，最高 2 倍。</li><li>第 8 題再乘 2；總分高者獲勝。</li><li>所有對戰免費，完成一場並獲勝可得到 40 香蕉幣；落敗、平手均不扣款。香蕉幣可解鎖造型，僅遊戲內使用，無現金價值。</li><li>好友房由房主計時與裁決；網路斷線可重連，但遊戲時間不停止。提前離開不會取得該局獎勵，也不會扣除香蕉幣。</li></ol><p class="muted">房主與關主模式皆為休閒用途，尚無雲端帳號、公共配對或防作弊伺服器。</p></dialog>
 </body></html>
