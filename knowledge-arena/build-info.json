@@ -1,10 +1,10 @@
 {
-  "build": "KA-070",
+  "build": "KA-080",
   "questionCount": 2008,
   "categoryCount": 34,
   "arenaCount": 1,
   "rounds": 8,
-  "seconds": 10,
+  "seconds": 7,
   "immediateReveal": true,
   "entryFee": 0,
   "winReward": 40,
@@ -29,9 +29,13 @@
   "uiIllustrations": 16,
   "addedQuestions": 691,
   "questionBankRevision": "20261130",
-  "multiplayerProtocol": "sanmao-knowledge-v4",
+  "multiplayerProtocol": "sanmao-knowledge-v5",
   "answerVerdictSeals": true,
   "ornateAnswerCards": true,
   "impactAnimation": "ink-lines",
-  "immediateSelectionFeedback": true
+  "immediateSelectionFeedback": true,
+  "articulatedCostumes": 8,
+  "avatarMotionClips": 12,
+  "avatarAnimationTechnology": "texture-mesh-keyframes",
+  "propReleaseUsesHandAnchor": true
 }

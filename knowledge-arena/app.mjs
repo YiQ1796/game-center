@@ -1,11 +1,13 @@
-import {BUILD,PROTOCOL,STAGES,ROUND_COUNT,ANSWER_MS,TOTAL_QUESTIONS,TOTAL_CATEGORIES,normalizeSeen,rememberQuestions,encodeSeen,decodeSeen,stageById,validRoomCode,cleanName,streakMultiplier,createMatch,advance,submitAnswer,publicView} from './core.mjs?v=070';
-import {ReactionDirector,reactionSpeech} from './reactions.mjs?v=070';
+import {mirroredForSide,preloadAvatarArt} from './avatar-motion.mjs?v=080';
+import {BUILD,PROTOCOL,STAGES,ROUND_COUNT,ANSWER_MS,TOTAL_QUESTIONS,TOTAL_CATEGORIES,normalizeSeen,rememberQuestions,encodeSeen,decodeSeen,stageById,validRoomCode,cleanName,streakMultiplier,createMatch,advance,submitAnswer,publicView} from './core.mjs?v=080';
+import {ReactionDirector,reactionSpeech} from './reactions.mjs?v=080';
 import {SKINS,DEFAULT_SKIN,WIN_REWARD,getSkin,normalizeSkin,normalizeInventory,selectSkin,resultReward} from './skins.mjs?v=070';
 import {preloadReactionArt} from './reaction-art.mjs?v=050';
-import {TauntEffects} from './taunt-effects.mjs?v=050';
+import {TauntEffects} from './taunt-effects.mjs?v=080';
 import {PeerRoom} from './peer-room.mjs';
 
 const preloadedProps=preloadReactionArt();
+preloadAvatarArt(SKINS);
 const $=id=>document.getElementById(id);
 const e=(tag,cls,text)=>{const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;return node;};
 const uiIcon=(name,extra='')=>{
@@ -25,7 +27,7 @@ const setHidden=(id,hidden)=>$(id).hidden=hidden;
 const now=()=>Date.now();
 const uid=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
 const roomId=()=>String(crypto.getRandomValues(new Uint32Array(1))[0]%1000000).padStart(6,'0');
-const NAME_KEY='sanmao:knowledge:profile:v1',SESSION_KEY='sanmao:knowledge:room:v4',WALLET_KEY='sanmao:knowledge:wallet:v1',SEEN_KEY='sanmao:knowledge:seen:v2';
+const NAME_KEY='sanmao:knowledge:profile:v1',SESSION_KEY='sanmao:knowledge:room:v5',WALLET_KEY='sanmao:knowledge:wallet:v1',SEEN_KEY='sanmao:knowledge:seen:v2';
 const randomNames=['疾風的香蕉皮','冷靜的地瓜球','不想讀書的天才','暴走的猴頭菇','全靠直覺的王者','宇宙第一猜題員','有點聰明的豬','斷線的腦細胞','答非所問的勇者','香蕉研究博士','考試只寫名字','過期的知識王'];
 const taunts=['這題要我幫你翻課本嗎？','同學，香蕉都熟了！','你的腦袋還在放假嗎？','好膽識！答案靠直覺。','要不...先去補個習？','別慌，下一題才是考驗！','這題可是必考題喔！','準備好接收我的學問了嗎？'];
 const pick=list=>list[Math.floor(Math.random()*list.length)];
@@ -98,6 +100,7 @@ function costumeArt(id,extraClass=''){
   const skin=getSkin(id),art=e('div','costume-art '+extraClass);
   art.dataset.skin=skin.id;art.setAttribute('role','img');art.setAttribute('aria-label',skin.name);
   art.style.backgroundImage='url("'+skin.asset+'")';
+  art.style.setProperty?.('--costume-fallback',art.style.backgroundImage);
   art.classList.toggle('sheet',skin.sheet);
   return art;
 }
@@ -256,7 +259,7 @@ function planBot(){
   const stage=stageById(match.stageId),q=match.deck[match.index];
   const correct=Math.random()<stage.accuracy;
   const choices=[0,1,2,3].filter(i=>i!==q.correct);
-  return {index:match.index,choice:correct?q.correct:pick(choices),due:match.started+Math.round(1200+Math.random()*(5900))};
+  return {index:match.index,choice:correct?q.correct:pick(choices),due:match.started+Math.round(1200+Math.random()*(ANSWER_MS-1200-600))};
 }
 function tick(){
   if((role==='host'||mode==='bot')&&match&&match.phase!=='finished'){
@@ -328,12 +331,18 @@ function renderSpeeches(v){
   }
 }
 function playerCard(id,v,seat,localSeat){
-  const node=$(id);node.replaceChildren();
+  const node=$(id),previousArt=node.querySelector?.('.battle-costume');
   const skin=getSkin(v.skins?.[seat]),state=poseState(v,seat),revealed=v.phase==='reveal';
-  const correct=state==='correct',art=costumeArt(skin.id,'battle-costume'),stats=e('div','battle-stats');
+  const artKey=v.id+':'+v.index+':'+v.phase+':'+seat;
+  // Keep the moving canvas alive across state/reconnection updates within the same phase.
+  const art=previousArt?.dataset.artKey===artKey&&previousArt.dataset.skin===skin.id
+    ?previousArt:costumeArt(skin.id,'battle-costume');
+  node.replaceChildren();art.dataset.artKey=artKey;
+  art.dataset.facing=mirroredForSide(skin.id,seat===localSeat?1:-1)?'mirrored':'natural';
+  const correct=state==='correct',stats=e('div','battle-stats');
   const speech=e('div','avatar-speech');speech.setAttribute('aria-live','polite');speechNodes[seat]=speech;
   const labels={ready:'作答中',locked:'已鎖定'};
-  art.classList.add('pose-'+state);
+  for(const pose of ['ready','locked','correct','wrong','timeout'])art.classList.toggle('pose-'+pose,pose===state);
   const pedestal=e('div','battle-portrait portrait-'+state);
   if(correct){
     const burst=e('div','avatar-effects answer-sparks'+(v.streaks[seat]>1?' combo-sparks':''));

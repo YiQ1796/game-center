@@ -54,7 +54,13 @@ deck=buildDeck('arena',random,legacySeen,legacySeen);
 assert.ok(deck.every(q=>newId.has(q.id)));
 assert.deepEqual(rememberQuestions(legacySeen,deck.map(q=>q.id)).slice(0,legacySeen.length),legacySeen);
 assert.deepEqual([1,2,3,4,5,6].map(streakMultiplier),[1,1.25,1.5,1.75,2,2]);
-assert.equal(pointsForAnswer(0,1),1000);assert.equal(pointsForAnswer(5000,2),938);assert.equal(pointsForAnswer(9999,5,true),2000);
+assert.equal(pointsForAnswer(0,1),1000);assert.equal(ANSWER_MS,7000);assert.equal(pointsForAnswer(3500,2),938);assert.equal(pointsForAnswer(6999,5,true),2000);
+const tight=createMatch({id:'deadline',stageId:'arena',names:['甲','乙'],now:1000,random});
+assert.equal(advance(tight,7999),false);
+assert.equal(submitAnswer(tight,0,tight.deck[0].correct,0,7999),true);
+assert.equal(submitAnswer(tight,1,tight.deck[0].correct,0,8000),false);
+assert.equal(advance(tight,8000),true);
+assert.equal(tight.phase,'reveal');
 const m=createMatch({id:'test',stageId:'arena',names:['甲','乙'],now:1000,random});
 for(let i=0;i<8;i++){
  const t=m.started,correct=m.deck[i].correct;

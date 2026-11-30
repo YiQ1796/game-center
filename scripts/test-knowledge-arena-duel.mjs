@@ -144,7 +144,7 @@ for(let i=0;i<8;i++){
  await time(100,solo);
  const prompt=solo.nodes['question-body'].textContent,correct=QUESTIONS.find(q=>q.prompt===prompt).answer;
  solo.nodes.options.children.find(b=>b.children[1].textContent===correct).onclick();
- await time(8000,solo);await time(3001,solo);
+ await time(7000,solo);await time(3001,solo);
 }
 assert.equal(solo.nodes.result.hidden,false);assert.equal(JSON.parse(solo.localStorage.getItem(walletKey)).history.length,1);assert.equal(solo.nodes.coins.textContent,'40');
 const refreshedSolo=await client(solo.localStorage,solo.sessionStorage);assert.equal(refreshedSolo.nodes.coins.textContent,'40');assert.equal(JSON.parse(refreshedSolo.localStorage.getItem(walletKey)).history.length,1);
@@ -160,7 +160,7 @@ assert.ok(firstIds.every((id,i)=>id===secondIds[i]));
 assert.ok(!solo.nodes['question-body'].textContent.includes('題目預告'));
 console.log('PASS: 同裝置再挑戰，不重複抽題，直接顯示題目');
 
-await time(10001,solo);
+await time(7001,solo);
 assert.ok(findClass(solo.nodes.p0,'pose-timeout'));
 assert.ok(findClass(solo.nodes.p0,'answer-miss'));
 assert.ok(findClass(solo.nodes['answer-feedback'],'verdict-timeout'));
@@ -176,10 +176,10 @@ for(let i=0;i<8;i++){
  const prompt=defeat.nodes['question-body'].textContent,correct=QUESTIONS.find(q=>q.prompt===prompt).answer;
  if(i%2===0){
   defeat.nodes.options.children.find(b=>b.children[1].textContent!==correct).onclick();
-  await time(8000,defeat);
+  await time(7000,defeat);
   assert.ok(findClass(defeat.nodes['answer-feedback'],'verdict-wrong'));
  }else{
-  await time(10001,defeat);
+  await time(7001,defeat);
   assert.ok(findClass(defeat.nodes['answer-feedback'],'verdict-timeout'));
  }
  assert.equal(defeat.nodes.coins.textContent,'800');

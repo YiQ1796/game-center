@@ -1,4 +1,6 @@
 import {propUrl} from './reaction-art.mjs?v=050';
+import {getSkin} from './skins.mjs?v=070';
+import {AvatarMotion,screenAnchor,THROW_RELEASE_MS,FLY_HIT_MS,DROP_HIT_MS,CHEER_HIT_MS} from './avatar-motion.mjs?v=080';
 
 const duelKinds=['banana-toss','pan-drop','paper-flight','book-bonk','peel-slip'];
 const lines={
@@ -37,9 +39,10 @@ export function reactionSpeech(v,seat){
 // Animations are visual only; no mutation of the game clock, scores or transport.
 export class ReactionDirector {
   constructor(layer,cards){
-    this.layer=layer;this.cards=cards;this.key='';this.timers=[];this.animations=[];
+    this.layer=layer;this.cards=cards;this.key='';this.timers=[];this.animations=[];this.motions=new Map();
   }
   clear(){
+    for(const motion of this.motions.values())motion.stop();this.motions.clear();
     this.timers.forEach(timer=>clearTimeout(timer));this.timers=[];
     this.animations.forEach(animation=>animation.cancel());this.animations=[];
     this.layer.replaceChildren();delete this.layer.dataset.reaction;delete this.layer.dataset.sourceSeat;delete this.layer.dataset.targetSeat;
@@ -58,13 +61,20 @@ export class ReactionDirector {
     const bounds=this.layer.getBoundingClientRect();if(!bounds.width||!bounds.height)return;
     this.size=bounds.width<500?36:64;
     this.reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    this.play(plan);
+    this.startTime=performance.now();this.play(plan);
   }
   later(ms,fn){if(this.reduced){fn();return;}this.timers.push(setTimeout(fn,ms));}
   actor(seat){return this.cards[seat===this.localSeat?0:1].querySelector('.battle-costume');}
-  point(seat,level='head'){
-    const bounds=this.layer.getBoundingClientRect(),art=this.actor(seat).getBoundingClientRect();
-    return {x:art.left+art.width/2-bounds.left,y:art.top+art.height*({top:0,head:.23,hand:.53,foot:.87}[level])-bounds.top};
+  point(seat,level='head',ms=0,clip=this.motions.get(seat)?.name||''){
+    const art=this.actor(seat);
+    return screenAnchor(art,this.layer.getBoundingClientRect(),level,clip,ms);
+  }
+  motion(seat,name){
+    const art=this.actor(seat);
+    if(!art||this.reduced)return;
+    this.motions.get(seat)?.stop();
+    const motion=new AvatarMotion(art,getSkin(art.dataset.skin).asset);
+    this.motions.set(seat,motion);motion.play(name,this.startTime);
   }
   effect(node,frames,ms,easing='linear'){
     if(this.reduced||typeof node.animate!=='function'){Object.assign(node.style,frames.at(-1));return;}
@@ -74,19 +84,13 @@ export class ReactionDirector {
     const img=document.createElement('img');img.className='reaction-prop';img.alt='';img.dataset.prop=name;img.src=propUrl(name);img.draggable=false;
     img.style.width=img.style.height=size+'px';
     this.layer.append(img);
-    const frames=points.map(({x,y,angle=0,scale=1,opacity=1,offset})=>({transform:`translate3d(${x-size/2}px,${y-size/2}px,0) rotate(${angle}deg) scale(${scale})`,opacity,...(offset===undefined?{}:{offset})}));
+    const frames=points.map(({x,y,angle=0,scale=1,opacity=1,offset,easing})=>({transform:`translate3d(${x-size/2}px,${y-size/2}px,0) rotate(${angle}deg) scale(${scale})`,opacity,...(offset===undefined?{}:{offset}),...(easing?{easing}:{})}));
     this.effect(img,frames,ms);return img;
   }
-  gesture(seat,dir){
-    const art=this.actor(seat);
-    if(!art||this.reduced)return;
-    this.effect(art,[{translate:'0 0',rotate:'0deg'},{translate:`${-dir*9}px -4px`,rotate:`${-dir*9}deg`},{translate:`${dir*20}px -16px`,rotate:`${dir*13}deg`},{translate:'0 0',rotate:'0deg'}],480,'ease-in-out');
-  }
-  impact(seat,level='head',slip=false){
-    const point=this.point(seat,level),art=this.actor(seat);
+  impact(seat,level='head',ms=0,contact=null){
+    const point=contact||this.point(seat,level,ms);
     this.prop('burst',[{...point,scale:.35},{...point,scale:1.1,offset:.25},{...point,scale:1.45,opacity:0}],540,this.size*1.15);
-    // Short ink-colored impact lines stay around the struck actor; they are
-    // not flying stars/coins and never cross to another player's wallet.
+    // The impact is a local ink burst, not money or points travelling between players.
     for(let i=0;i<4;i++){
       const angle=i*Math.PI/2+.4,dx=Math.cos(angle),dy=Math.sin(angle);
       const line=document.createElement('span');line.className='reaction-impact-line';
@@ -96,34 +100,49 @@ export class ReactionDirector {
         {transform:`translate(${point.x+dx*this.size*.58}px,${point.y+dy*this.size*.58}px) rotate(${angle}rad) scaleX(1.05)`,opacity:0}
       ],530,'ease-out');
     }
-    if(!art||this.reduced)return;
-    this.effect(art,slip?[
-      {translate:'0 0',rotate:'0deg'},{translate:'-19px -10px',rotate:'-22deg'},{translate:'15px 5px',rotate:'19deg'},{translate:'-6px 2px',rotate:'-9deg'},{translate:'0 0',rotate:'0deg'}
-    ]:[
-      {translate:'0 0',rotate:'0deg'},{translate:'0 14px',rotate:'-12deg',scale:.87},{translate:'-10px -6px',rotate:'11deg',scale:1.04},{translate:'8px 3px',rotate:'-8deg',scale:1},{translate:'0 0',rotate:'0deg',scale:1}
-    ],720,'ease-out');
   }
-  fly(name,from,to,dir,{slip=false,zigzag=false}={}){
-    const start=this.point(from,'hand'),end=this.point(to,slip?'foot':'head'),arc=Math.min(86,Math.abs(end.x-start.x)*.23);
-    this.gesture(from,dir);
-    const center={x:(start.x+end.x)/2,y:Math.max(this.point(from,'top').y,this.point(to,'top').y,Math.min(start.y,end.y)-arc),angle:dir*145,offset:.52};
-    const points=[{...start,scale:.65,angle:0},{...start,x:start.x+dir*16,y:start.y-15,scale:1,angle:dir*35,offset:.18},center];
-    if(zigzag){center.angle=dir*22;points.push({x:start.x+(end.x-start.x)*.76,y:center.y+31,angle:dir*45,offset:.75});}
-    points.push({...end,angle:slip?dir*330:dir*265,offset:.84},{x:end.x+dir*12,y:end.y+(slip?0:25),angle:dir*390,scale:.72,opacity:0});
-    this.prop(name,points,1150);this.later(960,()=>this.impact(to,slip?'foot':'head',slip));
+  fly(name,from,to,dir,{slip=false,zigzag=false,throwClip='throw',receiveClip='receive'}={}){
+    // Drive the source's actual shoulder/elbow/wrist and the target's response together.
+    this.motion(from,throwClip);this.motion(to,receiveClip);
+    const duration=1490,release=THROW_RELEASE_MS,hit=FLY_HIT_MS;
+    const hand=ms=>this.point(from,'hand',ms,throwClip);
+    const end=this.point(to,slip?'foot':'head',hit,receiveClip),start=hand(release);
+    const arc=Math.min(86,Math.abs(end.x-start.x)*.23);
+    const center={x:(start.x+end.x)/2,y:Math.max(this.size*.42,Math.min(start.y,end.y)-arc),angle:dir*(zigzag?25:150),offset:850/duration};
+    // Before release the prop stays attached to the animated hand's keyed landmarks.
+    const points=[
+      {...hand(0),scale:.55,angle:-dir*25,offset:0,easing:'ease-in-out'},
+      {...hand(180),scale:.7,angle:-dir*30,offset:180/duration,easing:'ease-in-out'},
+      {...hand(350),scale:.82,angle:dir*15,offset:350/duration,easing:'ease-in-out'},
+      {...start,scale:.92,angle:dir*32,offset:release/duration},center];
+    if(zigzag)points.push({x:start.x+(end.x-start.x)*.8,y:center.y+28,angle:dir*50,offset:1010/duration});
+    points.push({...end,angle:slip?dir*330:dir*250,offset:hit/duration},
+      {x:end.x+dir*14,y:end.y+(slip?5:24),angle:dir*360,scale:.65,opacity:0,offset:1});
+    const prop=this.prop(name,points,duration);
+    prop.dataset.releaseMs=String(release);prop.dataset.hitMs=String(hit);
+    prop.dataset.releasePoint=`${start.x.toFixed(1)},${start.y.toFixed(1)}`;
+    this.later(hit,()=>this.impact(to,slip?'foot':'head',hit,end));
   }
-  drop(name,seat){
-    const end=this.point(seat),start={x:end.x,y:Math.max(this.size*.25,end.y-this.size*1.6)};
-    this.prop(name,[{...start,angle:-25,scale:.9},{...start,angle:10,offset:.18},{...end,angle:-12,offset:.61},{x:end.x+this.size*.35,y:end.y-this.size*.52,angle:55,offset:.79},{x:end.x+this.size*.65,y:end.y+this.size*.4,angle:95,opacity:0}],1220);
-    this.later(745,()=>this.impact(seat));
+  drop(name,seat,clip='bonk'){
+    this.motion(seat,clip);
+    const end=this.point(seat,'head',DROP_HIT_MS,clip),start={x:end.x,y:Math.max(this.size*.2,end.y-this.size*1.65)};
+    const prop=this.prop(name,[{...start,angle:-25,scale:.82,offset:0},{...start,angle:10,offset:.23},
+      {...end,angle:-12,offset:DROP_HIT_MS/1240},{x:end.x+this.size*.35,y:end.y-this.size*.55,angle:55,offset:.79},
+      {x:end.x+this.size*.65,y:end.y+this.size*.4,angle:95,opacity:0,offset:1}],1240);
+    prop.dataset.hitMs=String(DROP_HIT_MS);
+    this.later(DROP_HIT_MS,()=>this.impact(seat,'head',DROP_HIT_MS,end));
   }
   cheer(name){
-    const a=this.point(0,'hand'),b=this.point(1,'hand'),center={x:(a.x+b.x)/2,y:Math.min(a.y,b.y)-22};
-    for(const [seat,point] of [[0,a],[1,b]]){
-      const dir=Math.sign(center.x-point.x);this.gesture(seat,dir);
-      this.prop(name,[{...point,scale:.6,angle:dir*30},{...center,x:center.x-dir*this.size*.34,angle:dir*32,offset:.55},{...center,x:center.x-dir*this.size*.8,y:center.y-20,angle:-dir*15,offset:.78},{...point,y:point.y-20,angle:0,opacity:0}],1330,this.size*.9);
+    this.motion(0,name==='hand'?'celebrate':'cheer');this.motion(1,name==='hand'?'celebrate':'cheer');
+    const a=this.point(0,'hand',CHEER_HIT_MS),b=this.point(1,'hand',CHEER_HIT_MS),center={x:(a.x+b.x)/2,y:Math.min(a.y,b.y)-20};
+    for(const seat of [0,1]){
+      const start=this.point(seat,'hand',0),windup=this.point(seat,'hand',410),dir=Math.sign(center.x-start.x);
+      this.prop(name,[{...start,scale:.6,angle:dir*30,offset:0},{...windup,scale:.8,angle:dir*22,offset:410/1330},
+        {...center,x:center.x-dir*this.size*.34,angle:dir*32,offset:CHEER_HIT_MS/1330},
+        {...center,x:center.x-dir*this.size*.8,y:center.y-20,angle:-dir*15,offset:.78},
+        {...start,y:start.y-20,angle:0,opacity:0,offset:1}],1330,this.size*.9);
     }
-    this.later(730,()=>{
+    this.later(CHEER_HIT_MS,()=>{
       this.prop('burst',[{...center,scale:.3},{...center,scale:1.25,offset:.3},{...center,scale:1.6,opacity:0}],710);
       for(let i=0;i<7;i++)this.prop('star',[{...center,scale:.5},{x:center.x+(i-3)*this.size*.45,y:center.y-this.size*(.4+(i%3)*.4),scale:1,angle:95,opacity:0}],850,this.size*.37);
     });
@@ -139,17 +158,17 @@ export class ReactionDirector {
     }
     switch(kind){
       case 'banana-toss':this.fly('banana',source,target,dir);break;
-      case 'pan-drop':this.gesture(source,dir);this.drop('pan',target);break;
-      case 'paper-flight':this.fly('plane',source,target,dir,{zigzag:true});break;
-      case 'book-bonk':this.gesture(source,dir);this.drop('book',target);break;
-      case 'peel-slip':this.fly('peel',source,target,dir,{slip:true});break;
+      case 'pan-drop':this.motion(source,'pointUp');this.drop('pan',target);break;
+      case 'paper-flight':this.fly('plane',source,target,dir,{zigzag:true,throwClip:'flick'});break;
+      case 'book-bonk':this.fly('book',source,target,dir,{throwClip:'lob',receiveClip:'bookHit'});break;
+      case 'peel-slip':this.fly('peel',source,target,dir,{slip:true,throwClip:'roll',receiveClip:'slip'});break;
       case 'high-five':this.cheer('hand');break;
       case 'double-trophy':this.cheer('trophy');break;
       case 'double-pan':case 'double-book':case 'double-clock':{
-        const name=kind.split('-')[1];this.drop(name,source);this.drop(name,target);break;
+        const name=kind.split('-')[1],clip=name==='clock'?'clock':'bonk';this.drop(name,source,clip);this.drop(name,target,clip);break;
       }
-      case 'missed-clock':this.drop('clock',target);this.drop('book',source);break;
+      case 'missed-clock':this.drop('clock',target,'clock');this.drop('book',source);break;
     }
-    this.later(2250,()=>this.layer.querySelectorAll('.reaction-prop,.reaction-impact-line').forEach(node=>node.remove()));
+    this.later(2400,()=>this.layer.querySelectorAll('.reaction-prop,.reaction-impact-line').forEach(node=>node.remove()));
   }
 }

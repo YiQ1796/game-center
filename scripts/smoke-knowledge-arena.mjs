@@ -54,6 +54,7 @@ async function exercise(expectCorrect){
   expect(el('win-reward').textContent.includes('+40'),'free-play reward missing');
   el('bot').click();
   expect(el('arena').hidden===false&&el('collection-panel').hidden===true,'battle screen not exclusive');
+  expect(parseFloat(el('timer-text').textContent)<=7&&parseFloat(el('timer-text').textContent)>0,'timer still exceeds seven seconds');
   expect(el('coins').textContent===balance,'admission charged');
   const art=id=>el(id).querySelector('.battle-costume'),bubble=id=>el(id).querySelector('.avatar-speech');
   expect(art('p0').dataset.skin==='ranger'&&art('p1').dataset.skin==='scholar','two actual skins not shown');
@@ -92,7 +93,10 @@ async function exercise(expectCorrect){
   await until(()=>bubble('p1').classList.contains('taunting'),'bot did not reply from own character',2500);
   await until(()=>el('timer-text').textContent.includes('答案揭曉'),'reveal missing',9500);
   expect(art('p0').classList.contains(expectCorrect?'pose-correct':'pose-wrong'),'incorrect animation reaction');
-  expect(getComputedStyle(art('p0')).animationName.includes(expectCorrect?'costume-win':'costume-shake'),'missing motion');
+  await until(()=>art('p0').querySelector('.avatar-mesh-canvas'),'actual articulated canvas missing',800);
+  const canvas=art('p0').querySelector('.avatar-mesh-canvas');
+  expect(art('p0').classList.contains('rig-active')&&getComputedStyle(art('p0')).animationName==='none','still using whole-body shake');
+  expect(canvas.width>=400&&canvas.height>=512,'mesh canvas invalid');
   expect(!!el('p0').querySelector(expectCorrect?'.answer-sparks':'.answer-miss'),'no reaction effect');
   expect(el('coins').textContent===balance,'balance changed before match completion');
   const verdict=el('answer-feedback').querySelector(expectCorrect?'.verdict-correct':'.verdict-wrong');
@@ -117,10 +121,14 @@ async function exercise(expectCorrect){
 async function exerciseScenes(){
   const el=id=>document.getElementById(id);
   const expect=(value,msg)=>{if(!value)throw Error(msg);};
-  const {ReactionDirector,reactionPlan}=await import('./reactions.mjs?v=070');
+  const {ReactionDirector,reactionPlan}=await import('./reactions.mjs?v=080');
   // Move an isolated pair of scorecard clones, so the live timer cannot erase test scenes.
   const board=el('scoreboard').cloneNode(true);board.removeAttribute('id');
   board.style.position='fixed';board.style.top='120px';board.style.left='8px';board.style.right='8px';board.style.maxWidth='1000px';board.style.margin='auto';board.style.zIndex='10000';
+  for(const art of board.querySelectorAll('.battle-costume')){
+    art.querySelectorAll('canvas').forEach(el=>el.remove());
+    art.classList.remove('rig-active','rig-rendering');
+  }
   const layer=board.querySelector('.reaction-layer');layer.replaceChildren();const cards=[board.querySelector('.you'),board.querySelector('.opponent')];
   document.body.append(board);const director=new ReactionDirector(layer,cards);
   const cases=[];const view={id:'qa-scenes',phase:'reveal',index:0,selected:[1,0],correct:1};
@@ -132,22 +140,61 @@ async function exerciseScenes(){
       const plan=reactionPlan(v);kinds.add(plan.kind);director.show(v,v.index%2);
       expect(layer.dataset.reaction===plan.kind,'wrong scene');
       const props=[...layer.querySelectorAll('.reaction-prop')];
+      const source=cards[plan.source===v.index%2?0:1].querySelector('.battle-costume');
+      const target=cards[plan.target===v.index%2?0:1].querySelector('.battle-costume');
       expect(props.length>=1,plan.kind+' missing props');
       await Promise.all(props.map(p=>p.decode()));
       const p=props[0],before=getComputedStyle(p).transform;
       await new Promise(r=>setTimeout(r,290));
+      const sourceCanvas=source.querySelector('.avatar-mesh-canvas'),targetCanvas=target.querySelector('.avatar-mesh-canvas');
+      expect(sourceCanvas&&targetCanvas,'both original sprites must actually animate');
+      const hand=sourceCanvas.dataset.hand,frame=Number(sourceCanvas.dataset.frame);
+      const rgba=sourceCanvas.getContext('2d').getImageData(0,0,sourceCanvas.width,sourceCanvas.height).data;
+      const hash=data=>{let sum=0;for(let i=0;i<data.length;i+=64)sum=(Math.imul(sum,31)+data[i])>>>0;return sum;};
+      const oldPixels=hash(rgba);
+      await new Promise(r=>setTimeout(r,230));
+      expect(Number(sourceCanvas.dataset.frame)>frame,'animation canvas did not advance');
+      expect(sourceCanvas.dataset.hand!==hand,'wrist joint did not move');
+      expect(hash(sourceCanvas.getContext('2d').getImageData(0,0,sourceCanvas.width,sourceCanvas.height).data)!==oldPixels,'art pixels did not deform');
+      if(['banana-toss','paper-flight','book-bonk','peel-slip'].includes(plan.kind)){
+        expect(p.dataset.releaseMs==='480'&&p.dataset.releasePoint&&p.dataset.hitMs==='1170','prop release is not synchronized to the hand');
+      }
       expect(getComputedStyle(p).transform!==before,plan.kind+' prop not moving');
       expect(p.getBoundingClientRect().width>10,plan.kind+' prop invisible');
-      await new Promise(r=>setTimeout(r,760));
+      await new Promise(r=>setTimeout(r,800));
       expect(layer.querySelector('[data-prop="burst"]'),plan.kind+' impact not visible');
       if(!['high-five','double-trophy'].includes(plan.kind)) {
         expect(!layer.querySelector('[data-prop="star"]'),'wrong answer impact looked like currency');
         expect(layer.querySelector('.reaction-impact-line'),'impact marks missing');
       }
-      director.reset();expect(layer.children.length===0,'effect cleanup failed');
+      director.reset();expect(layer.children.length===0&&!board.querySelector('.avatar-mesh-canvas'),'effect or mesh cleanup failed');
     }
     expect(kinds.size===11,'missing scenes');
   } finally {director.reset();board.remove();}
+  return 'PASS';
+}
+async function exerciseAllRigs(){
+  const {SKINS}=await import('./skins.mjs?v=070');
+  const {AvatarMotion,mirroredForSide}=await import('./avatar-motion.mjs?v=080');
+  const expect=(condition,message)=>{if(!condition)throw Error(message);};
+  const host=document.createElement('div');host.style.cssText='position:fixed;left:0;top:0;width:185px;height:162px;z-index:9999';document.body.append(host);
+  try{
+    for(const skin of SKINS){
+      const img=new Image();img.src=skin.asset;await img.decode();
+      const art=document.createElement('div');art.className='battle-costume';art.dataset.skin=skin.id;
+      art.dataset.facing=mirroredForSide(skin.id,1)?'mirrored':'natural';art.style.cssText='width:185px;height:162px';host.replaceChildren(art);
+      const motion=new AvatarMotion(art,skin.asset);
+      try{
+        motion.play('throw',performance.now()-265);
+        await new Promise(r=>setTimeout(r,100));
+        const canvas=art.querySelector('canvas');expect(canvas,skin.id+' actual mesh missing');
+        const before=canvas.dataset.hand;
+        await new Promise(r=>setTimeout(r,180));
+        expect(canvas.dataset.hand!==before,skin.id+' hand is stationary');
+        expect(canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data.some((v,i)=>i%4===3&&v>0),skin.id+' transparent rendering');
+      }finally{motion.stop();}
+    }
+  }finally{host.remove();}
   return 'PASS';
 }
 try{
@@ -175,7 +222,7 @@ try{
   await call('Page.addScriptToEvaluateOnNewDocument',{source:
     'if(location.pathname.includes("/knowledge-arena/")) localStorage.setItem("sanmao:knowledge:seen:v2",'+JSON.stringify(JSON.stringify(oldHistory))+');'
   });
-  const address='http://127.0.0.1:'+server.address().port+'/knowledge-arena/index.html?v=070';
+  const address='http://127.0.0.1:'+server.address().port+'/knowledge-arena/index.html?v=080';
   for(const [width,height,correct] of [[1440,900,true],[390,844,false]]){
     await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<500});
     await call('Page.navigate',{url:address+'&qa='+width});
@@ -198,7 +245,10 @@ try{
     if(correct){
       const scenes=await call('Runtime.evaluate',{expression:'('+exerciseScenes.toString()+')()',awaitPromise:true,returnByValue:true});
       assert.equal(scenes.result?.value,'PASS',scenes.exceptionDetails?.exception?.description||'reaction scene check failed');
-      console.log('PASS: Chrome 11 種演出實際渲染、插畫解碼、位移、命中特效及清除');
+      console.log('PASS: Chrome 11 種演出、雙方骨架畫布像素變化、手腕位移、道具同步、命中特效及清除');
+      const allRigs=await call('Runtime.evaluate',{expression:'('+exerciseAllRigs.toString()+')()',awaitPromise:true,returnByValue:true});
+      assert.equal(allRigs.result?.value,'PASS',allRigs.exceptionDetails?.exception?.description||'eight-skin rig render failed');
+      console.log('PASS: Chrome 全部八款原畫皆有實際手腕位移與完整可見的變形畫布');
       const exit=await call('Runtime.evaluate',{expression:"window.confirm=()=>true;document.getElementById('quit').click();!document.getElementById('lobby').hidden",returnByValue:true});
       assert.equal(exit.result.value,true,'desktop match did not exit before mobile test');
     }

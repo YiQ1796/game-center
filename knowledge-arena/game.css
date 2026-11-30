@@ -433,3 +433,16 @@ body{background-color:#f5efdf;background-image:linear-gradient(90deg,#f7f2e5b0,#
 @media(prefers-reduced-motion:reduce){
   .option,.verdict-seal{animation:none!important;transition:none!important}
 }
+
+/* KA-080 — the original full-body art is a textured, articulated character.
+   Mirror its gesture arm towards the opponent, and render the deformed mesh
+   above the portrait without shifting the layout or cropping a moving wrist. */
+.battle-costume[data-facing="mirrored"]{transform:scaleX(-1)}
+.battle-costume[data-facing="natural"]{transform:none}
+.battle-costume.rig-active{
+  animation:none!important;translate:none!important;rotate:none!important;scale:none!important;
+  overflow:visible;transition:none;
+}
+.battle-costume.rig-rendering{background-image:none!important}
+.avatar-mesh-canvas{position:absolute;display:block;pointer-events:none;user-select:none;max-width:none;max-height:none}
+@media(prefers-reduced-motion:reduce){.avatar-mesh-canvas{display:none}.battle-costume.rig-rendering{background-image:var(--costume-fallback)!important}}

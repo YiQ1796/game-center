@@ -1,9 +1,9 @@
 import { QUESTIONS } from './questions.mjs?v=060';
 import {normalizeSkin} from './skins.mjs?v=050';
-export const BUILD='KA-070';
-export const PROTOCOL='sanmao-knowledge-v4';
+export const BUILD='KA-080';
+export const PROTOCOL='sanmao-knowledge-v5';
 export const ROUND_COUNT=8;
-export const ANSWER_MS=10000;
+export const ANSWER_MS=7000;
 export const REVEAL_MS=3000;
 export const STAGES=Object.freeze([
   Object.freeze({id:'arena',name:'猴三毛・腦力擂台',fee:0,icon:'coin',subtitle:'知識對決',accuracy:0.65})
