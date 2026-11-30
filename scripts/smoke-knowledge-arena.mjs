@@ -21,7 +21,7 @@ const server=createServer(async(req,res)=>{
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const profile=await mkdtemp(join(tmpdir(),'quiz-chrome-'));
-const chrome=spawn(process.env.CHROME_BIN||'google-chrome',['--headless','--no-sandbox','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank']);
+const chrome=spawn(process.env.CHROME_BIN||'google-chrome',['--headless','--no-sandbox','--disable-dev-shm-usage','--no-first-run','--no-default-browser-check','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank']);
 let diagnostic='',browserError;chrome.stderr.on('data',d=>{diagnostic+=d;});chrome.on('error',e=>{browserError=e;});
 const closed=new Promise(r=>chrome.once('close',r));let ws;
 async function exercise(expectCorrect){
@@ -199,12 +199,12 @@ async function exerciseAllRigs(){
 }
 try{
   let port;
-  for(let i=0;i<250&&!port;i++){
+  for(let i=0;i<900&&!port;i++){
     if(browserError)throw browserError;
     port=await readFile(join(profile,'DevToolsActivePort'),'utf8').then(s=>Number(s.split('\n')[0]),()=>undefined);
     if(!port)await delay(100);
   }
-  assert.ok(port,diagnostic);
+  assert.ok(port,'Chrome startup timed out after 90 seconds: '+diagnostic);
   const pages=await (await fetch('http://127.0.0.1:'+port+'/json/list')).json();
   ws=new WebSocket(pages.find(p=>p.type==='page').webSocketDebuggerUrl);
   await new Promise((r,j)=>{ws.onopen=r;ws.onerror=j;});
