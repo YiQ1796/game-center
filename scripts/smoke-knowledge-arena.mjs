@@ -34,10 +34,10 @@ async function exercise(expectCorrect){
     throw Error(msg);
   };
   const {SKINS}=await import('./skins.mjs?v=070');
-  const {QUESTIONS}=await import('./questions.mjs?v=110');
+  const {QUESTIONS}=await import('./questions.mjs?v=110.3');
   expect(SKINS.length===8,'skin catalogue missing');
-  expect(QUESTIONS.length===2508&&el('bank-count').textContent==='2,508 題','expanded bank not loaded');
-  expect(el('category-count').textContent.startsWith('59'),'new categories not loaded');
+  expect(QUESTIONS.length===2715&&el('bank-count').textContent==='2,715 題','expanded bank not loaded');
+  expect(el('category-count').textContent.startsWith('65'),'new categories not loaded');
   expect(el('skin-list').children.length===8,'shop does not show all eight skins');
   await Promise.all(SKINS.map(async skin=>{
     const img=new Image();img.src=new URL(skin.asset,location.href).href;await img.decode();
@@ -90,7 +90,7 @@ async function exercise(expectCorrect){
   expect(layerBefore.querySelectorAll('.taunt-hit-burst i').length===12,'impact fragments absent');
   expect(layerBefore.querySelector('.taunt-hit-word')?.textContent,'missing impact sound word');
   const prompt=el('question-body').textContent,question=QUESTIONS.find(q=>q.prompt===prompt);
-  expect(question?.id.startsWith('ka090-'),'legacy history did not prioritize the new questions');
+  expect(question?.id.startsWith('ka110-'),'legacy history did not prioritize the new questions');
   const correct=question.answer;
   const options=[...el('options').children];
   for(const option of options){const r=option.getBoundingClientRect();expect(r.right<=innerWidth+1&&r.left>=-1,'expanded option overflows viewport');}
@@ -353,11 +353,11 @@ try{
   await call('Runtime.enable');await call('Page.enable');
   // Simulate a returning player who has exhausted the old bank. Every QA game
   // must draw from the 500 added questions, not merely verify the count label.
-  const oldHistory=TEST_BANK.slice(0,2008).map(q=>q.id);
+  const oldHistory=TEST_BANK.slice(0,2508).map(q=>q.id);
   await call('Page.addScriptToEvaluateOnNewDocument',{source:
     'if(location.pathname.includes("/knowledge-arena/")) localStorage.setItem("sanmao:knowledge:seen:v2",'+JSON.stringify(JSON.stringify(oldHistory))+');'
   });
-  const address='http://127.0.0.1:'+server.address().port+'/knowledge-arena/index.html?v=110.2';
+  const address='http://127.0.0.1:'+server.address().port+'/knowledge-arena/index.html?v=110.3';
   for(const [width,height,correct] of [[1440,900,true],[390,844,false]]){
     await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<500});
     await call('Page.navigate',{url:address+'&qa='+width});
@@ -415,7 +415,7 @@ try{
       }
       const storage=JSON.stringify({mode:'bot',stageId:'arena',role:null,match});
       const {identifier}=await call('Page.addScriptToEvaluateOnNewDocument',{source:
-        'sessionStorage.setItem("sanmao:knowledge:room:v7",'+JSON.stringify(storage)+');'+
+        'sessionStorage.setItem("sanmao:knowledge:room:v8",'+JSON.stringify(storage)+');'+
         'localStorage.setItem("sanmao:knowledge:wallet:v1",'+JSON.stringify(JSON.stringify({balance:800,wins:0,history:[],transactions:{}}))+');'
       });
       await call('Page.navigate',{url:address+'&finished='+width+'-'+outcome});
@@ -427,6 +427,9 @@ try{
       assert.ok(ready,'result did not initialize: '+width+' '+outcome);
       const result=await call('Runtime.evaluate',{expression:'('+exerciseResult.toString()+')('+JSON.stringify(outcome)+','+JSON.stringify(match.scores)+')',awaitPromise:true,returnByValue:true});
       assert.equal(result.result?.value,'PASS',result.exceptionDetails?.exception?.description||'result QA failed');
+      const series=await call('Runtime.evaluate',{expression:`(()=>{const panel=document.getElementById('series-panel'),wins=[...panel.querySelectorAll('.series-wins')].map(n=>n.textContent);
+        return panel.querySelector('.series-totals').textContent.includes('已完成 1 局')&&panel.querySelector('.series-lead').dataset.leader===${JSON.stringify({win:'local',loss:'rival',draw:'draw'}[outcome])}&&JSON.stringify(wins)===${JSON.stringify(JSON.stringify({win:['1 勝','0 勝'],loss:['0 勝','1 勝'],draw:['0 勝','0 勝']}[outcome]))}&&panel.scrollWidth<=panel.clientWidth+2;})()`,returnByValue:true});
+      assert.equal(series.result.value,true,'series standings wrong or clipped');
       const rematch=await call('Runtime.evaluate',{expression:"document.getElementById('rematch-button')?.textContent==='再來一局'&&!document.getElementById('rematch-button').disabled",returnByValue:true});
       assert.equal(rematch.result.value,true,'rematch CTA missing or disabled');
       console.log('PASS: Chrome '+width+'x'+height+' '+outcome+' 結算狀態、分差、獎台、造型、獎勵與版面');

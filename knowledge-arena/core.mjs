@@ -1,7 +1,8 @@
-import { QUESTIONS } from './questions.mjs?v=110';
+import { QUESTIONS } from './questions.mjs?v=110.3';
+import {familyOfCategory} from './question-families.mjs?v=110.3';
 import {normalizeSkin} from './skins.mjs?v=050';
 export const BUILD='KA-110';
-export const PROTOCOL='sanmao-knowledge-v7';
+export const PROTOCOL='sanmao-knowledge-v8';
 export const ROUND_COUNT=8;
 export const ANSWER_MS=7000;
 export const REVEAL_MS=3000;
@@ -50,25 +51,40 @@ export function decodeSeen(encoded){
 export function buildDeck(stageId,random=Math.random,seenIds=[],guestSeenIds=[]){
   const hostSeen=normalizeSeen(seenIds),guestSeen=normalizeSeen(guestSeenIds);
   const hostSet=new Set(hostSeen),guestSet=new Set(guestSeen);
-  const chosen=[],categories=new Set();
+  const chosen=[],categories=new Set(),families=new Set(),selectedIds=new Set();
   function take(pool,randomizeCategories=true){
     if(chosen.length>=ROUND_COUNT)return;
-    const groups=new Map(),remaining=[];
+    const groups=new Map();
     for(const q of pool){
+      if(selectedIds.has(q.id))continue;
       if(!groups.has(q.category))groups.set(q.category,[]);
       groups.get(q.category).push(q);
     }
-    // Sample categories uniformly rather than letting much larger categories dominate.
     const groupOrder=randomizeCategories?shuffle([...groups.keys()],random):[...groups.keys()];
+    function select(category){
+      const question=groups.get(category).shift();
+      if(!question)return;
+      chosen.push(question);selectedIds.add(question.id);
+      categories.add(category);families.add(familyOfCategory(category));
+    }
+    // First pass: one question per broad domain. Random category order gives
+    // each available subcategory an equal chance inside its family.
     for(const category of groupOrder){
       if(chosen.length===ROUND_COUNT)return;
-      const group=groups.get(category);
-      if(!categories.has(category)){chosen.push(group.shift());categories.add(category);}
-      remaining.push(...group);
+      if(!families.has(familyOfCategory(category)))select(category);
     }
+    // If a family has no questions at this history tier, keep unseen
+    // questions ahead of repeats and prefer still-unrepresented categories.
+    for(const category of groupOrder){
+      if(chosen.length===ROUND_COUNT)return;
+      if(!categories.has(category))select(category);
+    }
+    const remaining=[...groups.values()].flat();
     for(const q of (randomizeCategories?shuffle(remaining,random):remaining)){
       if(chosen.length===ROUND_COUNT)return;
-      chosen.push(q);
+      if(selectedIds.has(q.id))continue;
+      chosen.push(q);selectedIds.add(q.id);
+      categories.add(q.category);families.add(familyOfCategory(q.category));
     }
   }
   take(shuffle(QUESTIONS.filter(q=>!hostSet.has(q.id)&&!guestSet.has(q.id)),random));

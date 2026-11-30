@@ -682,3 +682,29 @@ body{background-color:#f5efdf;background-image:linear-gradient(90deg,#f7f2e5b0,#
 .result-actions{flex-wrap:wrap}
 .rematch-status{text-align:center;color:#496142;font-size:.9rem;line-height:1.5;margin:-6px 0 16px}
 #rematch-button{min-width:124px}
+
+/* Cumulative head-to-head standings: distinct from each game's result podium. */
+.series-inline{display:block;margin-top:5px;color:#5a6e43;font-size:.82rem;font-weight:800;line-height:1.45}
+.series-inline[hidden]{display:none}
+.series-panel{margin:14px 0 24px;padding:18px;border:1px solid #bca269;border-radius:15px;background:linear-gradient(145deg,#fff9e5,#ede5cc);box-shadow:inset 0 0 0 3px #fdf7e0,0 3px 0 #c7b38352;color:#354a36}
+.series-heading,.series-title,.series-totals{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.series-title h3{font-size:1.13rem;margin:0;white-space:nowrap}
+.series-title .game-icon{width:32px;height:32px}
+.series-lead{font-size:.83rem;font-weight:850;padding:6px 10px;border-radius:20px;border:1px solid #b9a16a;background:#f4e3b5;color:#76572d;text-align:center}
+.series-lead.leading{background:#355940;color:#fff7cf;border-color:#a9904b}
+.series-lead.trailing{background:#e7d4c5;color:#793d2f;border-color:#bd8e72}
+.series-totals{margin:9px 0 12px;font-size:.91rem;font-weight:800;color:#6f5c39}
+.series-players{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:9px}
+.series-player{display:flex;min-width:0;flex-direction:column;align-items:center;text-align:center;gap:5px;padding:11px 6px;border:1px solid #c1c7a2;border-radius:10px;background:#f6f6e9}
+.series-player:nth-child(2){background:#fbefcf;border-color:#d1ba85;color:#77572e}
+.series-player-leader{outline:2px solid #aa873e;box-shadow:inset 0 0 0 2px #fff7d0}
+.series-name{font-weight:800;font-size:.86rem;overflow-wrap:anywhere;max-width:100%}
+.series-wins{font-family:system-ui,sans-serif;font-size:1.75rem;line-height:1.14;font-weight:900;color:#34573e}
+.series-player:nth-child(2) .series-wins{color:#8a642c}
+.series-points{color:#6f644e;font-size:.78rem}
+.series-meter{height:8px;margin:13px 0 8px;display:flex;overflow:hidden;border-radius:4px;background:#d8c8a4;gap:2px}
+.series-meter span{flex-basis:0;min-width:0}
+.series-meter-you{background:linear-gradient(#8eb575,#426c47)}
+.series-meter-rival{background:linear-gradient(#f0d18a,#b58c43)}
+.series-note{display:block;color:#6d604a;font-size:.76rem;line-height:1.45;text-align:center}
+@media(max-width:490px){.series-panel{padding:12px;margin:10px 0 22px}.series-title{gap:5px}.series-title .game-icon{width:25px;height:25px}.series-title h3{font-size:.98rem}.series-lead{font-size:.73rem;padding:5px 6px}.series-name{font-size:.78rem}.series-wins{font-size:1.5rem}.series-points{font-size:.73rem}.series-inline{font-size:.74rem}}

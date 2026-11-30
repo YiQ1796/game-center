@@ -1,10 +1,12 @@
+import {emptySeries,normalizeSeries,recordFinishedMatch,seriesLeader} from '../knowledge-arena/series-stats.mjs';
 import {fitQuestionScroll} from '../knowledge-arena/mobile-viewport.mjs';
 import assert from 'node:assert/strict';
+import {familyOfCategory,QUESTION_FAMILIES} from '../knowledge-arena/question-families.mjs';
 import {QUESTIONS} from '../knowledge-arena/questions.mjs';
 import {STAGES,buildDeck,createMatch,advance,submitAnswer,publicView,pointsForAnswer,streakMultiplier,winner,ROUND_COUNT,ANSWER_MS,REVEAL_MS,rememberQuestions,encodeSeen,decodeSeen} from '../knowledge-arena/core.mjs';
 assert.equal(STAGES.length,1);assert.equal(STAGES[0].fee,0);
 const allIds=QUESTIONS.map(q=>q.id);
-const newId=new Set(QUESTIONS.filter(q=>q.id.startsWith('ka090-')).map(q=>q.id));
+const newId=new Set(QUESTIONS.filter(q=>q.id.startsWith('ka110-')).map(q=>q.id));
 const categoryHits=new Map(),answerSlots=[0,0,0,0];let expandedHits=0;
 assert.deepEqual(decodeSeen('ff'.repeat(Math.ceil(2008/8))),[],'old bitmap must not be read with v6 layout');
 assert.deepEqual(decodeSeen(encodeSeen(allIds)),allIds);
@@ -15,6 +17,7 @@ const random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
 for(let n=0;n<1000;n++){
  const deck=buildDeck('arena',random);assert.equal(deck.length,ROUND_COUNT);assert.equal(new Set(deck.map(q=>q.id)).size,8);
  assert.equal(new Set(deck.map(q=>q.category)).size,8);
+ assert.deepEqual(new Set(deck.map(q=>familyOfCategory(q.category))),new Set(Object.keys(QUESTION_FAMILIES)));
  assert.equal(deck.every(q=>q.choices.length===4),true);
  for(const q of deck){
    categoryHits.set(q.category,(categoryHits.get(q.category)||0)+1);
@@ -22,11 +25,16 @@ for(let n=0;n<1000;n++){
    if(newId.has(q.id))expandedHits++;
  }
 }
-assert.equal(categoryHits.size,59);
-assert.ok([...categoryHits.values()].every(n=>n>85&&n<200),'category distribution not uniform');
+assert.equal(categoryHits.size,65);
+assert.equal([...categoryHits.entries()].filter(([c])=>familyOfCategory(c)==='新聞時事').reduce((sum,[,n])=>sum+n,0),1000);
+for(const [family,categories] of Object.entries(QUESTION_FAMILIES)){
+ assert.equal(categories.reduce((sum,c)=>sum+(categoryHits.get(c)||0),0),1000,family);
+ const expected=1000/categories.length;
+ assert.ok(categories.every(c=>Math.abs(categoryHits.get(c)-expected)<Math.max(30,expected*0.45)),family+' subcategory imbalance');
+}
 assert.ok(answerSlots.every(n=>n>1600&&n<2400),'answer positions not sufficiently randomized');
-assert.ok(expandedHits>2900&&expandedHits<3900,'new categories should be common');
-console.log('PASS: 1000 場／8000 題隨機抽樣，59 類全部出現；新領域抽中 '+expandedHits+' 次；正解位置 '+answerSlots.join('/'));
+assert.ok(expandedHits>1600&&expandedHits<2350,'new categories should be common');
+console.log('PASS: 1000 場／8000 題，八大類各 1000 題，65 細分類全部出現；新題 '+expandedHits+' 次；正解位置 '+answerSlots.join('/'));
 let seen=[];
 while(seen.length+ROUND_COUNT<=QUESTIONS.length){
  const deck=buildDeck('arena',random,seen),ids=deck.map(q=>q.id);
@@ -50,7 +58,7 @@ deck=buildDeck('arena',random,hostAll,guestAlmostAll);
 assert.deepEqual(new Set(deck.map(q=>q.id)),new Set(allIds.slice(-8)));
 deck=buildDeck('arena',random,guestAlmostAll,hostAll);
 assert.deepEqual(new Set(deck.map(q=>q.id)),new Set(allIds.slice(-8)));
-const legacySeen=allIds.slice(0,2008);
+const legacySeen=allIds.slice(0,2508);
 deck=buildDeck('arena',random,legacySeen,legacySeen);
 assert.ok(deck.every(q=>newId.has(q.id)));
 assert.deepEqual(rememberQuestions(legacySeen,deck.map(q=>q.id)).slice(0,legacySeen.length),legacySeen);
@@ -98,3 +106,17 @@ assert.equal(fitQuestionScroll({...bounds,bottom:1200,scroll:190}),392,'oversize
 assert.equal(fitQuestionScroll({...bounds,scroll:0,maxScroll:100}),100,'clamp document bounds');
 assert.equal(fitQuestionScroll({...bounds,choiceTop:650,bottom:1000,scroll:0}),440,'prioritize all choices on compact viewport');
 console.log('PASS: 手機題目捲動定位、保留可視範圍、過長題目及頁面底部邊界');
+
+let standings=emptySeries();
+const finished=(id,winner,scores)=>({id:id.repeat(32),phase:'finished',winner,scores});
+const one=finished('a',0,[1000,500]),two=finished('b',1,[500,2000]),three=finished('c',-1,[600,600]);
+assert.deepEqual(recordFinishedMatch(standings,{...one,phase:'answer'}),standings);
+standings=recordFinishedMatch(standings,one);
+assert.equal(seriesLeader(standings),0);
+assert.deepEqual(recordFinishedMatch(standings,one),standings,'idempotent result settlement');
+standings=recordFinishedMatch(standings,two);assert.equal(seriesLeader(standings),-1,'equal wins even when cumulative points differ');
+standings=recordFinishedMatch(standings,three);
+assert.deepEqual(standings,{played:3,wins:[1,1],draws:1,points:[2100,3100],lastMatchId:three.id});
+assert.equal(seriesLeader(standings),-1);
+assert.deepEqual(normalizeSeries({...standings,played:12}),emptySeries(),'invalid persisted series gets reset');
+console.log('PASS: 累積對戰場次、勝負/平手、總分、依勝場數領先及重複結算防護');

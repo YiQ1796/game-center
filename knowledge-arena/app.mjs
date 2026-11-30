@@ -1,7 +1,8 @@
+import {emptySeries,normalizeSeries,recordFinishedMatch,seriesLeader} from './series-stats.mjs?v=110.3';
 import {captureQuestionViewport,restoreQuestionViewport,settleQuestionViewport} from './mobile-viewport.mjs?v=110.2';
 import {renderResultSummary} from './result-summary.mjs?v=100';
 import {mirroredForSide,preloadAvatarArt} from './avatar-motion.mjs?v=100';
-import {BUILD,PROTOCOL,STAGES,ROUND_COUNT,ANSWER_MS,TOTAL_QUESTIONS,TOTAL_CATEGORIES,normalizeSeen,rememberQuestions,encodeSeen,decodeSeen,stageById,validRoomCode,cleanName,streakMultiplier,createMatch,advance,submitAnswer,publicView} from './core.mjs?v=110';
+import {BUILD,PROTOCOL,STAGES,ROUND_COUNT,ANSWER_MS,TOTAL_QUESTIONS,TOTAL_CATEGORIES,normalizeSeen,rememberQuestions,encodeSeen,decodeSeen,stageById,validRoomCode,cleanName,streakMultiplier,createMatch,advance,submitAnswer,publicView} from './core.mjs?v=110.3';
 import {ReactionDirector,reactionSpeech} from './reactions.mjs?v=100';
 import {SKINS,DEFAULT_SKIN,WIN_REWARD,getSkin,normalizeSkin,normalizeInventory,selectSkin,resultReward} from './skins.mjs?v=070';
 import {preloadReactionArt} from './reaction-art.mjs?v=050';
@@ -31,7 +32,7 @@ const setHidden=(id,hidden)=>$(id).hidden=hidden;
 const now=()=>Date.now();
 const uid=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
 const roomId=()=>String(crypto.getRandomValues(new Uint32Array(1))[0]%1000000).padStart(6,'0');
-const NAME_KEY='sanmao:knowledge:profile:v1',SESSION_KEY='sanmao:knowledge:room:v7',WALLET_KEY='sanmao:knowledge:wallet:v1',SEEN_KEY='sanmao:knowledge:seen:v2';
+const NAME_KEY='sanmao:knowledge:profile:v1',SESSION_KEY='sanmao:knowledge:room:v8',WALLET_KEY='sanmao:knowledge:wallet:v1',SEEN_KEY='sanmao:knowledge:seen:v2';
 const randomNames=['疾風的香蕉皮','冷靜的地瓜球','不想讀書的天才','暴走的猴頭菇','全靠直覺的王者','宇宙第一猜題員','有點聰明的豬','斷線的腦細胞','答非所問的勇者','香蕉研究博士','考試只寫名字','過期的知識王'];
 const taunts=TAUNT_PROPS.map(prop=>prop.line);
 let lastTauntIndex=[-1,-1];
@@ -79,7 +80,7 @@ let mode='lobby',stageId=STAGES[0].id,roomCode='',role=null,transport=null,hostC
 let hostSkin=DEFAULT_SKIN,guestSkin=DEFAULT_SKIN;
 let hostName='',guestName='',guestToken=null,token=null,guestReady=false,guestConnected=false;
 let roomStatus='',match=null,view=null,clockOffset=0,botPlan=null,lastRenderKey='',pendingAnswer=null;
-let renderedRound='',pendingRematch=null;
+let renderedRound='',pendingRematch=null,series=emptySeries();
 let lastSeenView='',tauntAt=0,remoteTauntAt=0,botTauntDue=0,lastStateAt=0,lastHeartbeat=0,hostAlive=true,receivedLobby=null;
 let speeches=[null,null],speechNodes=[null,null];
 const reactions=new ReactionDirector($('reaction-layer'),[$('p0'),$('p1')]);
@@ -91,7 +92,7 @@ const tauntEffects=new TauntEffects($('taunt-layer'),[$('p0'),$('p1')],(seat,pro
   speeches[seat]={id:view.id,phase:view.phase,index:view.index,message:prop.line,until:now()+TAUNT_DURATION_MS};renderSpeeches(view);
 });
 const session=()=>({
-  mode,stageId,roomCode,role,hostName,guestName,hostSkin,guestSkin,guestToken,token,guestReady,guestSeenIds,match:role==='host'||mode==='bot'?match:null,botPlan});
+  mode,stageId,roomCode,role,hostName,guestName,hostSkin,guestSkin,guestToken,token,guestReady,guestSeenIds,series,match:role==='host'||mode==='bot'?match:null,botPlan});
 function persist(){write('sessionStorage',SESSION_KEY,mode==='lobby'?null:session());}
 function notice(message,error=false){$('notice').textContent=message;$('notice').classList.toggle('error',error);setHidden('notice',!message);}
 
@@ -146,7 +147,7 @@ function renderCollection(){
 }
 function renderArena(){
   $('bank-count').textContent=fmt(TOTAL_QUESTIONS)+' 題';
-  $('category-count').textContent=TOTAL_CATEGORIES+' 領域・隨機出題';
+  $('category-count').textContent=TOTAL_CATEGORIES+' 領域・均衡抽題';
   iconText($('win-reward'),'coin','+'+WIN_REWARD);
 }
 function setScreen(screen){
@@ -156,7 +157,7 @@ function setScreen(screen){
 function lobby(){
   reactions.reset();tauntEffects.reset();
   transport?.close();transport=null;hostConnection=null;mode='lobby';role=null;match=null;view=null;botPlan=null;guestToken=null;token=null;guestName='';guestReady=false;guestConnected=false;guestSeenIds=[];hostSkin=DEFAULT_SKIN;guestSkin=DEFAULT_SKIN;receivedLobby=null;pendingAnswer=null;speeches=[null,null];speechNodes=[null,null];botTauntDue=0;
-  lastRenderKey='';renderedRound='';pendingRematch=null;lastStateAt=0;hostAlive=true;roomStatus='';persist();setScreen('lobby');refreshWallet();renderArena();renderWallet();
+  lastRenderKey='';renderedRound='';pendingRematch=null;series=emptySeries();lastStateAt=0;hostAlive=true;roomStatus='';persist();setScreen('lobby');refreshWallet();renderArena();renderWallet();
 }
 function sendGuest(type,payload={}){
   return transport?.sendGuest({type,protocol:PROTOCOL,...payload})||false;
@@ -164,7 +165,7 @@ function sendGuest(type,payload={}){
 function sendHost(conn,type,payload={}){
   return transport?.sendHost(conn,{type,protocol:PROTOCOL,...payload})||false;
 }
-function lobbyInfo(){return {hostName,guestName,hostSkin,guestSkin,guestReady,guestConnected,stageId,hostReady:mode==='host'&&guestConnected,rematch:match?.phase==='finished'?{id:match.id,ready:match.rematchReady||[false,false]}:null};}
+function lobbyInfo(){return {hostName,guestName,hostSkin,guestSkin,guestReady,guestConnected,stageId,hostReady:mode==='host'&&guestConnected,series,rematch:match?.phase==='finished'?{id:match.id,ready:match.rematchReady||[false,false]}:null};}
 function broadcast(){
   if(role!=='host')return;
   if(hostConnection)sendHost(hostConnection,'state',{lobby:lobbyInfo(),view:publicView(match,1)});
@@ -215,7 +216,7 @@ function createTransport(){
 }
 async function openHost({restore=false}={}){
   if(!restore){
-    refreshWallet();hostSkin=wallet.equippedSkin;
+    series=emptySeries();refreshWallet();hostSkin=wallet.equippedSkin;
     mode='host';role='host';roomCode=roomId();hostName=nickname();guestName='';guestReady=false;guestConnected=false;guestToken=null;match=null;view=null;
   }
   mode='host';role='host';hostConnection=null;guestConnected=false;guestReady=false;resetGuestRematch();roomStatus='正在建立好友房…';transport=createTransport();persist();
@@ -276,6 +277,7 @@ function startHostMatch(){
   match=createMatch({id,stageId,names:[hostName,guestName],skins:[hostSkin,guestSkin],seenIds:currentSeen(),guestSeenIds});remember(match.deck.map(q=>q.id));guestReady=false;lastRenderKey='';speeches=[null,null];botTauntDue=0;hostSync();
 }
 function startBot(){
+  if(mode!=='bot')series=emptySeries();
   refreshWallet();
   const id=uid();
   mode='bot';role=null;match=createMatch({id,stageId,names:[nickname(),'翰林學士'],skins:[wallet.equippedSkin,DEFAULT_SKIN],seenIds:currentSeen()});remember(match.deck.map(q=>q.id));
@@ -408,6 +410,7 @@ function applyView(v,seat){
   }
   if(role==='guest'&&v.phase==='finished')remember(v.roundLog.map(q=>q.questionId));
   if(v.phase==='finished'){
+    if(role!=='guest'&&series.lastMatchId!==v.id){series=recordFinishedMatch(series,v);persist();}
     settle(v,seat);renderResult(v,seat);return;
   }
   renderBattle(v,seat);
@@ -422,7 +425,11 @@ function renderBattle(v,seat,force=false){
   if(viewport&&document.activeElement?.closest?.('#options'))document.activeElement.blur();
   renderedRound=round;lastRenderKey=renderKey;setScreen('arena');
   $('battle-mode').textContent=mode==='bot'?'SOLO CHALLENGE / 關主挑戰':'LIVE BATTLE / 好友對戰';
-  $('battle-stage').textContent=stageById(v.stageId).name;$('round-number').textContent='第 '+(v.index+1)+' / '+ROUND_COUNT+' 題';
+  $('battle-stage').textContent=stageById(v.stageId).name;
+  const standings=activeSeries(),line=$('series-inline');
+  line.hidden=standings.played===0;
+  line.textContent='累計 '+standings.played+' 局・你 '+standings.wins[seat]+' 勝 / 對手 '+standings.wins[1-seat]+' 勝・'+leaderLabel(standings,seat);
+  $('round-number').textContent='第 '+(v.index+1)+' / '+ROUND_COUNT+' 題';
   const dots=$('round-dots');dots.replaceChildren();for(let i=0;i<ROUND_COUNT;i++)dots.append(e('span','dot '+(i<v.index?'done':i===v.index?'current':'')));
   tauntEffects.sync(v);playerCard('p0',v,seat,seat);playerCard('p1',v,1-seat,seat);renderSpeeches(v);reactions.show(v,seat);tauntEffects.tick(remainingMs(v));
   setHidden('special',v.index!==ROUND_COUNT-1);setHidden('arena-reconnect',role!=='guest'||hostAlive);
@@ -517,6 +524,38 @@ function refreshRematchControls(){
   status.textContent=!connected?'對手暫時離線，重新連線後可再戰。':ready[1-seat]&&!waiting?'對手已準備！按下「再來一局」直接開戰。':waiting?'等待對手同意再戰（'+ready.filter(Boolean).length+' / 2）':'雙方按下「再來一局」即可原房間直接開戰。';
   if(reconnect)reconnect.hidden=role!=='guest'||hostAlive;
 }
+function activeSeries(){return role==='guest'?normalizeSeries(receivedLobby?.series):series;}
+function leaderLabel(standings,seat){
+  const leader=seriesLeader(standings);
+  return leader===-1?'目前平手':leader===seat?'你目前領先':'對手目前領先';
+}
+function renderSeriesSummary(v,seat){
+  const standings=activeSeries(),leader=seriesLeader(standings);
+  const panel=e('section','series-panel');panel.id='series-panel';panel.setAttribute('aria-label','本次對戰累積戰績');
+  const heading=e('div','series-heading');
+  const title=e('div','series-title');title.append(uiIcon('laurel'),e('h3','','本輪交手戰績'));
+  const label=e('span','series-lead '+(leader===-1?'draw':leader===seat?'leading':'trailing'),leaderLabel(standings,seat));
+  label.dataset.leader=leader===-1?'draw':leader===seat?'local':'rival';
+  heading.append(title,label);panel.append(heading);
+  const totals=e('div','series-totals');
+  totals.append(e('span','','已完成 '+fmt(standings.played)+' 局'),e('span','','平手 '+fmt(standings.draws)+' 局'));panel.append(totals);
+  const grid=e('div','series-players');
+  for(const player of [seat,1-seat]){
+    const card=e('div','series-player'+(leader===player?' series-player-leader':''));card.dataset.seat=String(player);
+    const who=e('span','series-name',v.names[player]+(player===seat?'（你）':'（對手）'));
+    const wins=e('strong','series-wins',fmt(standings.wins[player])+' 勝');
+    const points=e('small','series-points','累積 '+fmt(standings.points[player])+' 分');
+    card.append(who,wins,points);grid.append(card);
+  }
+  panel.append(grid);
+  const meter=e('div','series-meter');meter.setAttribute('aria-hidden','true');
+  for(const player of [seat,1-seat]){
+    const bar=e('span',player===seat?'series-meter-you':'series-meter-rival');
+    const decided=standings.wins[0]+standings.wins[1];bar.style.flexGrow=decided?String(standings.wins[player]):'1';meter.append(bar);
+  }
+  panel.append(meter,e('small','series-note','以勝場數判定領先；總得分供參考。再次開局繼續累積，返回大廳另開新房重計。'));
+  return panel;
+}
 function renderResult(v,seat){
   reactions.reset();tauntEffects.reset();
   const key='result:'+v.id+':'+v.revision;if(lastRenderKey===key){refreshRematchControls();return;}lastRenderKey=key;
@@ -538,7 +577,7 @@ function renderResult(v,seat){
   }
   actions.append(back);
   const status=e('p','rematch-status');status.id='rematch-status';status.setAttribute('role','status');
-  node.append(actions,status);refreshRematchControls();
+  node.append(actions,status,renderSeriesSummary(v,seat));refreshRematchControls();
   const review=e('div','result-history');review.append(e('h3','','這一局的題目解析'));const list=e('div','review-list');
   for(const item of v.roundLog){const row=e('div','review-row');row.append(e('strong','',item.round+'. '+item.prompt),e('small','','正解：'+item.correct+'　｜　你：'+item.answers[seat]+'　｜　得分：'+fmt(item.gain[seat])));list.append(row);}
   review.append(list);node.append(review);window.scrollTo({top:0,behavior:'instant'});
@@ -563,7 +602,7 @@ $('reconnect').onclick=()=>{transport?.reconnect();roomStatus='正在重新連�
 $('arena-reconnect').onclick=()=>{transport?.reconnect();roomStatus='正在重新連線…';if(view)renderBattle(view,1,true);};
 $('leave-room').onclick=leave;$('quit').onclick=leave;
 $('copy-code').onclick=async()=>{
-  const url=new URL(location.href);url.searchParams.set('room',roomCode);url.searchParams.set('v','110.2');
+  const url=new URL(location.href);url.searchParams.set('room',roomCode);url.searchParams.set('v','110.3');
   try{await navigator.clipboard.writeText(url.href);notice('已複製邀請連結，傳給好友即可。');}
   catch{notice('邀請房號：'+roomCode+'（此瀏覽器無法使用剪貼簿）');}
 };
@@ -586,7 +625,7 @@ const invite=new URLSearchParams(location.search).get('room');if(validRoomCode(i
 renderArena();renderWallet();
 const saved=read('sessionStorage',SESSION_KEY,null);
 if(saved&&['bot','host','guest'].includes(saved.mode)&&(!validRoomCode(invite)||invite===saved.roomCode)){
-  ({mode,stageId,roomCode,role,hostName,guestName,hostSkin=DEFAULT_SKIN,guestSkin=DEFAULT_SKIN,guestToken,token,guestReady,guestSeenIds=[],match,botPlan}=saved);
+  ({mode,stageId,roomCode,role,hostName,guestName,hostSkin=DEFAULT_SKIN,guestSkin=DEFAULT_SKIN,guestToken,token,guestReady,guestSeenIds=[],match,botPlan}=saved);series=normalizeSeries(saved.series);
   if(mode==='bot'&&match){view=publicView(match,0);applyView(view,0);}
   else if(mode==='host'&&validRoomCode(roomCode))openHost({restore:true});
   else if(mode==='guest'&&validRoomCode(roomCode)&&token)openGuest(roomCode,{restore:true});

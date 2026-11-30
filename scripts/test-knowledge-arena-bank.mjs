@@ -5,7 +5,7 @@ import {QUESTION_CORRECTIONS} from '../knowledge-arena/question-corrections-110.
 import {QUESTIONS} from '../knowledge-arena/questions.mjs';
 import {COUNTRIES,ELEMENTS,VOCABULARY,IDIOMS,FACTS} from '../knowledge-arena/question-data.mjs';
 
-assert.equal(QUESTIONS.length,2508);
+assert.equal(QUESTIONS.length,2715);
 const buildInfo=JSON.parse(readFileSync(new URL('../knowledge-arena/build-info.json',import.meta.url),'utf8'));
 assert.equal(buildInfo.questionCount,QUESTIONS.length);
 assert.equal(buildInfo.categoryCount,new Set(QUESTIONS.map(q=>q.category)).size);
@@ -162,3 +162,28 @@ for(const [id,correction] of Object.entries(QUESTION_CORRECTIONS)){
 }
 assert.equal(buildInfo.auditedQuestionCorrections,Object.keys(QUESTION_CORRECTIONS).length);
 console.log('PASS: KA-110 '+Object.keys(QUESTION_CORRECTIONS).length+' 道題目修訂、固定 ID、正確答案及解析');
+
+const latest=QUESTIONS.filter(q=>q.id.startsWith('ka110-'));
+assert.equal(latest.length,207);
+assert.equal(createHash('sha256').update(JSON.stringify(QUESTIONS.slice(0,2508).map(q=>q.id))).digest('hex'),'69058852e95a14e6894b7ecf6d7b4dfcef1c41894755cc8345b60a46b2674819');
+assert.deepEqual(Object.fromEntries([...new Set(latest.map(q=>q.category))].map(c=>[c,latest.filter(q=>q.category===c).length])),{
+ '會計與財務報表':40,'商業與消費常識':30,'日常用品與生活情境':45,'電影與劇情知識':30,'影集動漫與流行文化':30,'新聞時事':32
+});
+for(const q of latest){
+ assert.ok(q.prompt.length<=58,q.id);
+ assert.ok([q.answer,...q.distractors].every(v=>v.length<=32),q.id);
+ assert.ok(q.explanation.endsWith('。'),q.id);
+ if(q.category==='新聞時事'){
+  assert.match(q.prompt,/202[456] 年/);
+  assert.equal(new URL(q.source).protocol,'https:');
+ }
+}
+// Accounting/consumer arithmetic independently recomputed.
+const acct=(n,value)=>check('ka110-accounting-'+String(n).padStart(3,'0'),value);
+acct(16,(80-30)+'萬元');acct(17,(60-25)+'萬元');acct(18,'獲利'+(20-15)+'萬元');
+acct(19,(2+8-3)+'萬元');acct(20,(500-300)+'元');acct(21,(300/1000*100)+'%');
+acct(22,((10-2)/4)+'萬元');acct(32,(120/60)+'倍');acct(33,(90-50)+'萬元');
+const business=(n,value)=>check('ka110-business-'+String(n).padStart(3,'0'),value);
+business(1,(800*.9)+'元');business(2,(1000-100)+'元');business(3,100/200<60/100?'A':'B');
+business(15,(100-60)+'元');business(16,(1000/50)+'件');business(26,(90*2)+'元');
+console.log('PASS: 207 新題、6 新分類、32 道具來源及年份的時事題、15 道會計與消費計算驗算，原 2508 題 ID 不變');

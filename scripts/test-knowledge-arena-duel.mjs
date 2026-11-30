@@ -69,7 +69,7 @@ assert.equal(host.nodes.coins.textContent,'640');assert.equal(host.nodes['curren
 choose(host,'classic').onclick();assert.equal(host.nodes.coins.textContent,'640');
 choose(host,'ranger').onclick();assert.equal(host.nodes.coins.textContent,'640');
 assert.equal(host.nodes['current-skin'].textContent,'考古研究員');
-assert.match(host.nodes['bank-count'].textContent,/2,508/);
+assert.match(host.nodes['bank-count'].textContent,/2,715/);
 host.nodes.nickname.value='房主';guest.nodes.nickname.value='挑戰者';
 await host.click('host');await drain();const code=host.nodes['room-code'].textContent;assert.match(code,/^\d{6}$/);
 guest.nodes['room-input'].value=code;await guest.click('join');await drain();
@@ -158,9 +158,28 @@ console.log('PASS: 模擬兩端開房、加入、入座、準備、同題、逐�
 // Both players can request a new game without returning to the room.
 const rematchButton=c=>findNode(c.nodes.result,n=>n.id==='rematch-button');
 const rematchStatus=c=>findNode(c.nodes.result,n=>n.id==='rematch-status');
+function assertSeries(c,seat,played,wins,draws,points){
+ const panel=findNode(c.nodes.result,n=>n.id==='series-panel');
+ assert.ok(panel,'series panel missing');
+ assert.match(findClass(panel,'series-totals').textContent,new RegExp('已完成 '+played+' 局.*平手 '+draws+' 局'));
+ const players=findClass(panel,'series-players').children;
+ for(let i=0;i<2;i++){
+  const actualSeat=i===0?seat:1-seat;
+  assert.equal(players[i].dataset.seat,String(actualSeat));
+  assert.equal(findClass(players[i],'series-wins').textContent,wins[actualSeat]+' 勝');
+  assert.equal(findClass(players[i],'series-points').textContent,'累積 '+Number(points[actualSeat]).toLocaleString('zh-TW')+' 分');
+ }
+ const leader=wins[0]===wins[1]?'draw':wins[seat]>wins[1-seat]?'local':'rival';
+ assert.equal(findClass(panel,'series-lead').dataset.leader,leader);
+}
+const firstSeries=JSON.parse(host.sessionStorage.getItem('sanmao:knowledge:room:v8')).series;
+assert.equal(firstSeries.played,1);assert.deepEqual(firstSeries.wins,[1,0]);
+assertSeries(host,0,1,[1,0],0,firstSeries.points);
+assertSeries(currentGuest,1,1,[1,0],0,firstSeries.points);
+
 const previousIds=JSON.parse(host.localStorage.getItem('sanmao:knowledge:seen:v2'));
 const originalRoom=host.nodes['room-code'].textContent;
-const completedMatch=JSON.parse(host.sessionStorage.getItem('sanmao:knowledge:room:v7')).match.id;
+const completedMatch=JSON.parse(host.sessionStorage.getItem('sanmao:knowledge:room:v8')).match.id;
 assert.equal(rematchButton(host).textContent,'再來一局');
 rematchButton(currentGuest).onclick();await drain();
 assert.equal(rematchButton(currentGuest).disabled,true);
@@ -169,8 +188,10 @@ assert.equal(host.nodes.result.hidden,false);
 rematchButton(host).onclick();await drain();
 assert.equal(host.nodes.arena.hidden,false);assert.equal(currentGuest.nodes.arena.hidden,false);
 assert.equal(host.nodes['round-number'].textContent,'第 1 / 8 題');
+assert.match(host.nodes['series-inline'].textContent,/累計 1 局.*你 1 勝/);
+assert.match(currentGuest.nodes['series-inline'].textContent,/你 0 勝.*對手 1 勝/);
 assert.equal(host.nodes['question-body'].textContent,currentGuest.nodes['question-body'].textContent);
-const secondMatch=JSON.parse(host.sessionStorage.getItem('sanmao:knowledge:room:v7'));
+const secondMatch=JSON.parse(host.sessionStorage.getItem('sanmao:knowledge:room:v8'));
 assert.notEqual(secondMatch.match.id,completedMatch);assert.equal(secondMatch.roomCode,originalRoom);
 assert.ok(secondMatch.match.deck.every(q=>!previousIds.includes(q.id)));
 assert.equal(skinArt(host.nodes.p0).dataset.skin,'ranger');assert.equal(skinArt(currentGuest.nodes.p0).dataset.skin,'classic');
@@ -181,6 +202,9 @@ for(let i=0;i<8;i++){
  currentGuest.nodes.options.children.find(b=>b.children[1].textContent!==correct).onclick();await drain();
  await time(3001,host,currentGuest);
 }
+const secondSeries=JSON.parse(host.sessionStorage.getItem('sanmao:knowledge:room:v8')).series;
+assertSeries(host,0,2,[2,0],0,secondSeries.points);
+assertSeries(currentGuest,1,2,[2,0],0,secondSeries.points);
 rematchButton(host).onclick();await drain();
 assert.equal(rematchButton(host).disabled,true);assert.match(rematchStatus(currentGuest).textContent,/對手已準備/);
 // Reconnecting clears the guest's consent and preserves the host's vote.
@@ -188,9 +212,29 @@ currentGuest=await client(currentGuest.localStorage,currentGuest.sessionStorage)
 assert.match(rematchStatus(currentGuest).textContent,/對手已準備/);
 rematchButton(currentGuest).onclick();await drain();
 assert.equal(host.nodes.arena.hidden,false);assert.equal(currentGuest.nodes.arena.hidden,false);
-assert.equal(JSON.parse(host.sessionStorage.getItem('sanmao:knowledge:room:v7')).roomCode,originalRoom);
+assert.equal(JSON.parse(host.sessionStorage.getItem('sanmao:knowledge:room:v8')).roomCode,originalRoom);
 assert.equal(JSON.parse(host.localStorage.getItem(walletKey)).history.length,2);
 console.log('PASS: 好友雙方先後發出再戰邀請、同房重開、重連、保留造型、不重複抽題、獎勵只結算一次');
+for(const outcome of ['guest-win','draw']){
+ for(let i=0;i<8;i++){
+  const prompt=host.nodes['question-body'].textContent,correct=QUESTIONS.find(q=>q.prompt===prompt).answer;
+  host.nodes.options.children.find(b=>outcome==='draw'?b.children[1].textContent===correct:b.children[1].textContent!==correct).onclick();await drain();
+  currentGuest.nodes.options.children.find(b=>b.children[1].textContent===correct).onclick();await drain();
+  await time(3001,host,currentGuest);
+ }
+ const standings=JSON.parse(host.sessionStorage.getItem('sanmao:knowledge:room:v8')).series;
+ const draw=outcome==='draw',played=draw?4:3,draws=draw?1:0;
+ assertSeries(host,0,played,[2,1],draws,standings.points);
+ assertSeries(currentGuest,1,played,[2,1],draws,standings.points);
+ assert.equal(standings.played,played);
+ if(!draw){rematchButton(host).onclick();await drain();rematchButton(currentGuest).onclick();await drain();}
+}
+currentGuest=await client(currentGuest.localStorage,currentGuest.sessionStorage);await drain();
+const finalSeries=JSON.parse(host.sessionStorage.getItem('sanmao:knowledge:room:v8')).series;
+assertSeries(currentGuest,1,4,[2,1],1,finalSeries.points);
+assert.equal(JSON.parse(host.localStorage.getItem(walletKey)).history.length,4);
+console.log('PASS: 同房連續四局，2 勝/1 勝/1 平手、雙方累積得分、正確領先方、重連不重複累計');
+
 const soloStorage=makeStorage();soloStorage.setItem(walletKey,JSON.stringify({balance:0,wins:0,history:[],transactions:{}}));
 const solo=await client(soloStorage);solo.click('bot');assert.equal(solo.nodes.coins.textContent,'0');
 for(let i=0;i<8;i++){
@@ -200,7 +244,10 @@ for(let i=0;i<8;i++){
  await time(7000,solo);await time(3001,solo);
 }
 assert.equal(solo.nodes.result.hidden,false);assert.equal(JSON.parse(solo.localStorage.getItem(walletKey)).history.length,1);assert.equal(solo.nodes.coins.textContent,'40');
-const refreshedSolo=await client(solo.localStorage,solo.sessionStorage);assert.equal(refreshedSolo.nodes.coins.textContent,'40');assert.equal(JSON.parse(refreshedSolo.localStorage.getItem(walletKey)).history.length,1);
+const refreshedSolo=await client(solo.localStorage,solo.sessionStorage);
+const soloSeries=JSON.parse(solo.sessionStorage.getItem('sanmao:knowledge:room:v8')).series;
+assertSeries(refreshedSolo,0,1,[1,0],0,soloSeries.points);
+assert.equal(refreshedSolo.nodes.coins.textContent,'40');assert.equal(JSON.parse(refreshedSolo.localStorage.getItem(walletKey)).history.length,1);
 console.log('PASS: 零幣挑戰關主、完整八題、計時、戰績、重新整理不重複領獎');
 
 // A second round with the same browser history must contain no first-round IDs.
@@ -211,6 +258,7 @@ assert.equal(firstIds.length,8);
 assert.equal(secondIds.length,16);
 assert.ok(firstIds.every((id,i)=>id===secondIds[i]));
 assert.ok(!solo.nodes['question-body'].textContent.includes('題目預告'));
+assert.match(solo.nodes['series-inline'].textContent,/累計 1 局/);
 console.log('PASS: 同裝置再挑戰，不重複抽題，直接顯示題目');
 
 await time(7001,solo);

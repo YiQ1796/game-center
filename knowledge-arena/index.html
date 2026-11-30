@@ -4,9 +4,9 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#213b2f"><meta name="description" content="猴三毛的雙人限時知識競技，與好友同題搶答！">
 <title>猴三毛・腦力擂台</title>
-<link rel="stylesheet" href="./game.css?v=110.2">
+<link rel="stylesheet" href="./game.css?v=110.3">
 <script defer src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js" integrity="sha512-XEKeWX+mI3Ov+tg2evDlVQFzVOIp4T8J3cNcCEPaEUGpxJV3eZaN8rHuvnFPvQpGJBHPmrozJDMpm2xcDvtmyQ==" crossorigin="anonymous"></script>
-<script type="module" src="./app.mjs?v=110.2"></script>
+<script type="module" src="./app.mjs?v=110.3"></script>
 </head>
 <body>
 <header class="topbar"><div class="frame top-inner">
@@ -25,8 +25,8 @@
 </section>
 <div class="notice" id="notice" role="status" hidden></div>
 <section id="lobby" class="lobby">
-<div class="column"><div class="section-header"><div><span class="kicker">01 / KNOWLEDGE ARENA</span><h2>知識擂台</h2></div><span class="section-note">全新題庫・隨機抽題</span></div>
-<div class="arena-entry"><div class="arena-entry-icon" aria-hidden="true"><img class="game-icon" src="./art/ui-books.webp" alt="" aria-hidden="true" draggable="false"></div><div><h3>單一知識擂台</h3><p><strong id="bank-count">2,508 題</strong>・<span id="category-count">59 領域・隨機出題</span></p><small>優先抽取雙方都未遇過的題目。</small></div><div class="arena-reward"><span class="free-label">免費對戰</span><strong id="win-reward"><img class="game-icon" src="./art/ui-coin.webp" alt="" aria-hidden="true" draggable="false"><span>+40</span></strong><small>每場勝利獎勵</small></div></div>
+<div class="column"><div class="section-header"><div><span class="kicker">01 / KNOWLEDGE ARENA</span><h2>知識擂台</h2></div><span class="section-note">八大類・均衡抽題</span></div>
+<div class="arena-entry"><div class="arena-entry-icon" aria-hidden="true"><img class="game-icon" src="./art/ui-books.webp" alt="" aria-hidden="true" draggable="false"></div><div><h3>單一知識擂台</h3><p><strong id="bank-count">2,715 題</strong>・<span id="category-count">65 領域・均衡抽題</span></p><small>每局八大類隨機出題，優先選擇雙方未遇過的題目。</small></div><div class="arena-reward"><span class="free-label">免費對戰</span><strong id="win-reward"><img class="game-icon" src="./art/ui-coin.webp" alt="" aria-hidden="true" draggable="false"><span>+40</span></strong><small>每場勝利獎勵</small></div></div>
 <div class="section-header"><div><span class="kicker">02 / PLAYER</span><h2>你的選手</h2></div><button id="random-name" class="text-btn">換個搞笑暱稱 ↻</button></div>
 <div class="player-card"><div class="mini-monkey" id="profile-art"></div><div class="player-info"><label for="nickname">參賽暱稱</label><input id="nickname" maxlength="14" autocomplete="off" placeholder="你的暱稱"><div class="wearing"><span id="current-skin">翰林學士</span><button class="text-btn" id="open-collection" type="button">更換造型 →</button></div></div><div class="player-stat"><span>總勝場</span><strong id="wins">0</strong></div></div>
 </div>
@@ -49,7 +49,7 @@
 <button class="text-btn" id="reconnect" hidden>重新連線 ↻</button>
 </section>
 <section id="arena" class="arena" hidden>
-<div class="arena-top"><div><span class="kicker" id="battle-mode">LIVE BATTLE</span><h2 id="battle-stage">擂台</h2></div><div class="arena-actions"><button class="button secondary" id="arena-reconnect" hidden>重連</button><button class="button ghost" id="quit">離開對戰</button></div></div>
+<div class="arena-top"><div><span class="kicker" id="battle-mode">LIVE BATTLE</span><h2 id="battle-stage">擂台</h2><small id="series-inline" class="series-inline" hidden></small></div><div class="arena-actions"><button class="button secondary" id="arena-reconnect" hidden>重連</button><button class="button ghost" id="quit">離開對戰</button></div></div>
 <div class="scoreboard" id="scoreboard"><div class="competitor you" id="p0"></div><div class="round-center"><div class="versus">VS</div><small id="round-number">第 1 / 8 題</small><div class="round-dots" id="round-dots"></div></div><div class="competitor opponent" id="p1"></div><div id="taunt-layer" class="taunt-layer" aria-hidden="true"></div><div id="reaction-layer" class="reaction-layer" aria-hidden="true"></div></div>
 <div class="battle-line"><span id="battle-status" role="status">準備作答</span><div class="battle-tools"><span id="special" class="special" hidden><img class="game-icon" src="./art/ui-double.webp" alt="" aria-hidden="true" draggable="false"> 最終題・雙倍得分</span><button class="button ghost talk-button" id="taunt" title="丟出趣味道具（不影響計分）"><img class="game-icon" src="./art/ui-dialogue.webp" alt="" aria-hidden="true" draggable="false"> 嘲諷對手</button></div></div>
 <div id="question-card" class="question-card">

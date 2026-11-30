@@ -20,7 +20,7 @@ const expected = new Map([
   ['stack-battle', 'https://yiq1796.github.io/game-center/stack-battle/'],
   ['mystery-duo', 'https://yiq1796.github.io/game-center/mystery-duo/'],
   ['orchard-survival', 'https://yiq1796.github.io/game-center/orchard-survival/'],
-  ['knowledge-arena', 'https://yiq1796.github.io/game-center/knowledge-arena/?v=110.2'],
+  ['knowledge-arena', 'https://yiq1796.github.io/game-center/knowledge-arena/?v=110.3'],
 ]);
 assert.equal(games.length, expected.size, 'Expected one card per game');
 const approvedGames = new Set(['big-two', 'rummikub', 'one-a-two-b']);
@@ -67,7 +67,7 @@ for (const game of games) {
     assert.ok(existsSync(resolve(root,'knowledge-arena/art/academy-scholar.webp')));
     assert.match(read('knowledge-arena/index.html'), /KA-110/);
     assert.equal(JSON.parse(read('knowledge-arena/build-info.json')).build,'KA-110');
-    for(const file of ['app.mjs','mobile-viewport.mjs','question-corrections-110.mjs','result-summary.mjs','core.mjs','reactions.mjs','avatar-motion.mjs','reaction-art.mjs','taunt-effects.mjs','taunt-props.mjs','victory-effects.mjs','arena-questions-090.mjs','arena-question-data-090.mjs','skins.mjs','questions.mjs','question-bank.mjs','question-data.mjs','expanded-questions.mjs','expanded-question-data.mjs','peer-room.mjs','relay-transport.mjs']) execFileSync(process.execPath,['--check',resolve(root,'knowledge-arena',file)]);
+    for(const file of ['app.mjs','mobile-viewport.mjs','series-stats.mjs','question-corrections-110.mjs','result-summary.mjs','core.mjs','reactions.mjs','avatar-motion.mjs','reaction-art.mjs','taunt-effects.mjs','taunt-props.mjs','victory-effects.mjs','arena-questions-090.mjs','arena-question-data-090.mjs','skins.mjs','questions.mjs','question-bank.mjs','question-data.mjs','expanded-questions.mjs','expanded-question-data.mjs','peer-room.mjs','relay-transport.mjs']) execFileSync(process.execPath,['--check',resolve(root,'knowledge-arena',file)]);
   } else if (game.id === 'stack-battle') {
     assert.equal(game.status, 'beta');
     assert.equal(game.name, '方塊派對');
