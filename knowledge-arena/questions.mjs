@@ -1,4 +1,5 @@
 import {EXTRA_QUESTIONS} from './question-bank.mjs';
+import {EXPANDED_QUESTIONS} from './expanded-questions.mjs?v=060';
 // 原創繁體中文題庫：只收錄不依賴即時新聞、價格或版本的常識。
 const entries = [
 ['地理','台灣最高的山是哪一座？','玉山','雪山','合歡山','大霸尖山',1,'玉山主峰海拔約 3,952 公尺。'],
@@ -105,4 +106,4 @@ const LEGACY_QUESTIONS = entries.map(([category, prompt, answer, ...rest], i) =>
   return Object.freeze({id: 'q'+String(i+1).padStart(3,'0'), category, prompt, answer, distractors:[d1,d2,d3], difficulty, explanation});
 });
 
-export const QUESTIONS = Object.freeze([...LEGACY_QUESTIONS,...EXTRA_QUESTIONS]);
+export const QUESTIONS = Object.freeze([...LEGACY_QUESTIONS,...EXTRA_QUESTIONS,...EXPANDED_QUESTIONS]);

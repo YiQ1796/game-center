@@ -3,16 +3,29 @@ import {QUESTIONS} from '../knowledge-arena/questions.mjs';
 import {STAGES,buildDeck,createMatch,advance,submitAnswer,publicView,pointsForAnswer,streakMultiplier,winner,ROUND_COUNT,ANSWER_MS,REVEAL_MS,rememberQuestions,encodeSeen,decodeSeen} from '../knowledge-arena/core.mjs';
 assert.equal(STAGES.length,1);assert.equal(STAGES[0].fee,0);
 const allIds=QUESTIONS.map(q=>q.id);
+const newId=new Set(QUESTIONS.filter(q=>q.id.startsWith('ka060-')).map(q=>q.id));
+const categoryHits=new Map(),answerSlots=[0,0,0,0];let expandedHits=0;
+assert.deepEqual(decodeSeen('ff'.repeat(Math.ceil(1317/8))),[],'old bitmap must not be read with v4 layout');
 assert.deepEqual(decodeSeen(encodeSeen(allIds)),allIds);
 assert.ok(encodeSeen(allIds).length<1000);
 assert.deepEqual(decodeSeen('bad'),[]);
 let seed=3170;
 const random=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
-for(let n=0;n<300;n++){
+for(let n=0;n<1000;n++){
  const deck=buildDeck('arena',random);assert.equal(deck.length,ROUND_COUNT);assert.equal(new Set(deck.map(q=>q.id)).size,8);
  assert.equal(new Set(deck.map(q=>q.category)).size,8);
  assert.equal(deck.every(q=>q.choices.length===4),true);
+ for(const q of deck){
+   categoryHits.set(q.category,(categoryHits.get(q.category)||0)+1);
+   answerSlots[q.correct]++;
+   if(newId.has(q.id))expandedHits++;
+ }
 }
+assert.equal(categoryHits.size,34);
+assert.ok([...categoryHits.values()].every(n=>n>100&&n<400),'category distribution not uniform');
+assert.ok(answerSlots.every(n=>n>1600&&n<2400),'answer positions not sufficiently randomized');
+assert.ok(expandedHits>3600&&expandedHits<4800,'new categories should be common');
+console.log('PASS: 1000 場／8000 題隨機抽樣，34 類全部出現；新領域抽中 '+expandedHits+' 次；正解位置 '+answerSlots.join('/'));
 let seen=[];
 while(seen.length+ROUND_COUNT<=QUESTIONS.length){
  const deck=buildDeck('arena',random,seen),ids=deck.map(q=>q.id);
@@ -26,6 +39,20 @@ seen=rememberQuestions(seen,deck.map(q=>q.id));assert.equal(seen.length,QUESTION
 assert.ok(buildDeck('arena',random,seen).every(q=>seen.slice(0,16).includes(q.id)));
 deck=buildDeck('arena',random,[],allIds.slice(0,500));
 assert.ok(deck.every(q=>!allIds.slice(0,500).includes(q.id)));
+// Distinct seen histories: first 8 jointly unseen; once exhausted, both players
+// receive opportunities to see the other player's previously seen questions.
+const hostKnown=allIds.slice(0,-20),guestKnown=allIds.slice(20,-8);
+deck=buildDeck('arena',random,hostKnown,guestKnown);
+assert.ok(deck.every(q=>allIds.slice(-8).includes(q.id)));
+const hostAll=allIds.slice(),guestAlmostAll=allIds.slice(0,-8);
+deck=buildDeck('arena',random,hostAll,guestAlmostAll);
+assert.deepEqual(new Set(deck.map(q=>q.id)),new Set(allIds.slice(-8)));
+deck=buildDeck('arena',random,guestAlmostAll,hostAll);
+assert.deepEqual(new Set(deck.map(q=>q.id)),new Set(allIds.slice(-8)));
+const legacySeen=allIds.slice(0,1317);
+deck=buildDeck('arena',random,legacySeen,legacySeen);
+assert.ok(deck.every(q=>newId.has(q.id)));
+assert.deepEqual(rememberQuestions(legacySeen,deck.map(q=>q.id)).slice(0,legacySeen.length),legacySeen);
 assert.deepEqual([1,2,3,4,5,6].map(streakMultiplier),[1,1.25,1.5,1.75,2,2]);
 assert.equal(pointsForAnswer(0,1),1000);assert.equal(pointsForAnswer(5000,2),938);assert.equal(pointsForAnswer(9999,5,true),2000);
 const m=createMatch({id:'test',stageId:'arena',names:['甲','乙'],now:1000,random});
@@ -54,4 +81,4 @@ assert.deepEqual(publicView(m,0).skins,['scholar','scholar']);
 const stylish=createMatch({id:'skin-test',stageId:'arena',names:['A','B'],skins:['ranger','https://bad.invalid'],now:1000});
 assert.deepEqual(publicView(stylish,1).skins,['ranger','scholar']);
 assert.equal(m.phase,'finished');assert.equal(m.correctCounts[0],8);assert.equal(m.correctCounts[1],0);assert.equal(m.bestStreaks[0],8);assert.equal(m.roundLog.length,8);assert.equal(winner(m),0);
-console.log('PASS: 單一擂台、300 組抽題、全題庫不重複輪替、雙方歷史優先、完整歷史壓縮、倍率、計分、第二人作答立即揭曉、逾時及結算');
+console.log('PASS: 單一擂台、1000 組抽題、全題庫不重複輪替、雙方歷史優先、完整歷史壓縮、倍率、計分、第二人作答立即揭曉、逾時及結算');

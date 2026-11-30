@@ -5,6 +5,7 @@ import {tmpdir} from 'node:os';
 import {resolve,join,extname,sep} from 'node:path';
 import {createServer} from 'node:http';
 import {setTimeout as delay} from 'node:timers/promises';
+import {QUESTIONS as TEST_BANK} from '../knowledge-arena/questions.mjs';
 
 const root=resolve(import.meta.dirname,'..');
 const mime={'.html':'text/html; charset=utf-8','.mjs':'text/javascript','.css':'text/css','.js':'text/javascript','.webp':'image/webp'};
@@ -32,8 +33,10 @@ async function exercise(expectCorrect){
     throw Error(msg);
   };
   const {SKINS}=await import('./skins.mjs?v=050');
-  const {QUESTIONS}=await import('./questions.mjs?v=020');
+  const {QUESTIONS}=await import('./questions.mjs?v=060');
   expect(SKINS.length===8,'skin catalogue missing');
+  expect(QUESTIONS.length===2008&&el('bank-count').textContent==='2,008 題','expanded bank not loaded');
+  expect(el('category-count').textContent.startsWith('34'),'new categories not loaded');
   expect(el('skin-list').children.length===8,'shop does not show all eight skins');
   await Promise.all(SKINS.map(async skin=>{
     const img=new Image();img.src=new URL(skin.asset,location.href).href;await img.decode();
@@ -72,8 +75,12 @@ async function exercise(expectCorrect){
   await new Promise(r=>setTimeout(r,210));
   expect(ticket.naturalWidth===160&&start!==getComputedStyle(ticket).transform,'taunt ticket did not move');
   expect(getComputedStyle(bubble('p0')).animationName.includes('taunt-bubble'),'comic speech effect missing');
-  const prompt=el('question-body').textContent,correct=QUESTIONS.find(q=>q.prompt===prompt).answer;
-  const options=[...el('options').children],choice=options.find(b=>expectCorrect?b.querySelector('.option-text').textContent===correct:b.querySelector('.option-text').textContent!==correct);
+  const prompt=el('question-body').textContent,question=QUESTIONS.find(q=>q.prompt===prompt);
+  expect(question?.id.startsWith('ka060-'),'legacy history did not prioritize the new questions');
+  const correct=question.answer;
+  const options=[...el('options').children];
+  for(const option of options){const r=option.getBoundingClientRect();expect(r.right<=innerWidth+1&&r.left>=-1,'expanded option overflows viewport');}
+  const choice=options.find(b=>expectCorrect?b.querySelector('.option-text').textContent===correct:b.querySelector('.option-text').textContent!==correct);
   choice.click();
   expect(art('p0').classList.contains('pose-locked')||art('p0').classList.contains('pose-correct')||art('p0').classList.contains('pose-wrong'),'no locked/response pose');
   await until(()=>bubble('p1').classList.contains('taunting'),'bot did not reply from own character',2500);
@@ -144,7 +151,13 @@ try{
   };
   const call=(method,params={})=>new Promise((r,j)=>{const id=++seq;pending.set(id,{resolve:r,reject:j});ws.send(JSON.stringify({id,method,params}));});
   await call('Runtime.enable');await call('Page.enable');
-  const address='http://127.0.0.1:'+server.address().port+'/knowledge-arena/index.html?v=050';
+  // Simulate a returning player who has exhausted the old bank. Every QA game
+  // must draw from the 691 added questions, not merely verify the count label.
+  const oldHistory=TEST_BANK.slice(0,1317).map(q=>q.id);
+  await call('Page.addScriptToEvaluateOnNewDocument',{source:
+    'if(location.pathname.includes("/knowledge-arena/")) localStorage.setItem("sanmao:knowledge:seen:v2",'+JSON.stringify(JSON.stringify(oldHistory))+');'
+  });
+  const address='http://127.0.0.1:'+server.address().port+'/knowledge-arena/index.html?v=060';
   for(const [width,height,correct] of [[1440,900,true],[390,844,false]]){
     await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<500});
     await call('Page.navigate',{url:address+'&qa='+width});

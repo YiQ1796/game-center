@@ -1,11 +1,29 @@
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {readFileSync} from 'node:fs';
 import {QUESTIONS} from '../knowledge-arena/questions.mjs';
 import {COUNTRIES,ELEMENTS,VOCABULARY,IDIOMS,FACTS} from '../knowledge-arena/question-data.mjs';
 
-assert.equal(QUESTIONS.length,1317);
+assert.equal(QUESTIONS.length,2008);
+const buildInfo=JSON.parse(readFileSync(new URL('../knowledge-arena/build-info.json',import.meta.url),'utf8'));
+assert.equal(buildInfo.questionCount,QUESTIONS.length);
+assert.equal(buildInfo.categoryCount,new Set(QUESTIONS.map(q=>q.category)).size);
 assert.equal(new Set(QUESTIONS.map(q=>q.id)).size,QUESTIONS.length);
 assert.equal(new Set(QUESTIONS.map(q=>q.prompt.trim())).size,QUESTIONS.length);
 const byId=new Map(QUESTIONS.map(q=>[q.id,q]));
+// The original IDs and ordering are preserved for existing browser histories.
+assert.equal(createHash('sha256').update(JSON.stringify(QUESTIONS.slice(0,1317).map(q=>q.id))).digest('hex'),'0c2fca2bf69744b83f0928cc1d5b14ba0020f37544c37d5f33dac770b3e0e4fe');
+const newQuestions=QUESTIONS.filter(q=>q.id.startsWith('ka060-'));
+assert.equal(newQuestions.length,691);
+const categoryCounts=Object.fromEntries([...new Set(newQuestions.map(q=>q.category))].map(category=>[category,newQuestions.filter(q=>q.category===category).length]));
+assert.deepEqual(categoryCounts,{
+ '生活常識':44,'料理飲食':38,'電腦組裝':56,'數位生活':40,'電影影視':86,'動漫漫畫':101,
+ '電玩遊戲':38,'電視劇與綜藝':28,'流行音樂':30,'交通旅行':36,'興趣與戶外':30,
+ '運動與桌遊':30,'自然觀察':33,'台灣生活與文化':25,'品牌與設計':20,'小說與故事':20,
+ '世界風俗':16,'實用科普':20
+});
+const normalizedPrompt=p=>p.normalize('NFKC').replace(/[\s\p{P}]/gu,'').toLowerCase();
+assert.equal(new Set(QUESTIONS.map(q=>normalizedPrompt(q.prompt))).size,QUESTIONS.length,'near duplicate prompts');
 for(const q of QUESTIONS){
  assert.ok(q.id&&q.prompt&&q.category&&q.explanation,q.id);
  assert.equal(q.distractors.length,3,q.id);
@@ -73,4 +91,45 @@ for(const q of QUESTIONS.filter(q=>q.id.startsWith('math-'))){
  mathCount++;
 }
 assert.equal(mathCount,256);
+
+const anchors=[
+ ['紙的 297 mm 長度','A5'],
+ ['名稱通常指哪三種主要調味','麻油、醬油、米酒'],
+ ['CPU 腳位必須','主機板插槽'],
+ ['M.2 SSD 型號中的 2280','寬 22 mm、長 80 mm'],
+ ['M.2 介面上的 SSD','不一定，也可能是 SATA 規格'],
+ ['USB Type-C 名稱','接頭外形'],
+ ['Wi-Fi 路由器的 SSID','無線網路名稱'],
+ ['海底總動員》的尼莫','小丑魚'],
+ ['航海王》中的喬巴','馴鹿'],
+ ['原作漫畫《航海王》','尾田榮一郎'],
+ ['動畫電影《螢火蟲之墓》','高畑勳'],
+ ['Minecraft》中的苦力怕','接近玩家後爆炸'],
+ ['影集《想見你》中，黃雨萱','柯佳嬿'],
+ ['S.H.E 成員包含','Ella'],
+ ['高鐵原始路線','左營站'],
+ ['雙筒望遠鏡標示 8×42，數字 42','物鏡直徑 42 mm'],
+ ['西洋棋棋盤有多少方格','64 格'],
+ ['海星移動時','管足'],
+ ['高美濕地位在','清水區'],
+ ['CMYK 中 C','青色 Cyan'],
+ ['哈利波特》原著小說作者','J.K. 羅琳'],
+ ['巴西里約熱內盧嘉年華','森巴'],
+ ['電能常用單位 kWh','千瓦小時']
+];
+for(const [fragment,answer] of anchors){
+ const matches=newQuestions.filter(q=>q.prompt.includes(fragment));
+ assert.equal(matches.length,1,fragment);
+ assert.equal(matches[0].answer,answer,fragment);
+}
+const oscarWinners=['阿甘正傳','鐵達尼號','神鬼戰士','美麗境界','芝加哥','魔戒三部曲：王者再臨','登峰造擊','貧民百萬富翁','寄生上流','媽的多重宇宙'];
+assert.deepEqual(newQuestions.filter(q=>q.id.startsWith('ka060-oscars-')).map(q=>q.answer),oscarWinners);
+for(const q of newQuestions){
+ assert.ok(q.prompt.length<=65,q.id+' too long for timed question');
+ assert.ok([q.answer,...q.distractors].every(v=>v.length<=40),q.id+' option too long');
+ assert.ok(!/[<>]/.test(q.prompt),q.id+' unsafe prompt');
+ assert.ok(q.explanation.endsWith('。'),q.id+' incomplete explanation');
+}
+console.log('PASS: 691 道新題，18 新領域，原有 1317 題排序及 ID 保留、正規化題幹、代表性知識答案、10 屆奧斯卡得主、題目長度');
+
 console.log('PASS: '+QUESTIONS.length+' 題 ID、題幹、選項及解析檢查；資料表映射；118 元素序列；24 SI 前綴；256 道數學題獨立重算');

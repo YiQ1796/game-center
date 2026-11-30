@@ -6,7 +6,7 @@
 <title>猴三毛・腦力擂台</title>
 <link rel="stylesheet" href="./game.css?v=050">
 <script defer src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js" integrity="sha512-XEKeWX+mI3Ov+tg2evDlVQFzVOIp4T8J3cNcCEPaEUGpxJV3eZaN8rHuvnFPvQpGJBHPmrozJDMpm2xcDvtmyQ==" crossorigin="anonymous"></script>
-<script type="module" src="./app.mjs?v=050"></script>
+<script type="module" src="./app.mjs?v=060"></script>
 </head>
 <body>
 <header class="topbar"><div class="frame top-inner">
@@ -19,19 +19,19 @@
 <div class="hero-ornament" aria-hidden="true"></div>
 <div class="hero-copy"><div class="eyebrow"><span class="flag">猴三毛挑戰系列</span> <span>QUIZ ARENA</span></div>
 <h1>腦力<span>擂台</span></h1><p class="hero-sub">不是跑得快，是答得快！</p>
-<p class="hero-desc">與朋友同題競速，連答越多、分數越高。<br>千題知識寶庫，成為香蕉界的知識霸主。</p>
+<p class="hero-desc">與朋友同題競速，連答越多、分數越高。<br>兩千題知識寶庫，成為香蕉界的知識霸主。</p>
 <div class="hero-chips"><span>8 題決勝</span><span>10 秒限時</span><span>末題雙倍</span><span>免費對戰</span></div></div>
 <div class="hero-art"><div class="art-window"></div><div class="decor-q" aria-hidden="true">?</div><div class="decor-star" aria-hidden="true"><img class="game-icon" src="./art/ui-spark.webp" alt="" aria-hidden="true" draggable="false"></div><img src="./art/academy-scholar.webp" alt="戴眼鏡、穿學者長袍、翻閱書籍的猴三毛"><div class="art-label">學者擂主<br><strong>猴三毛</strong></div></div>
 </section>
 <div class="notice" id="notice" role="status" hidden></div>
 <section id="lobby" class="lobby">
 <div class="column"><div class="section-header"><div><span class="kicker">01 / KNOWLEDGE ARENA</span><h2>知識擂台</h2></div><span class="section-note">全新題庫・隨機抽題</span></div>
-<div class="arena-entry"><div class="arena-entry-icon" aria-hidden="true"><img class="game-icon" src="./art/ui-books.webp" alt="" aria-hidden="true" draggable="false"></div><div><h3>單一知識擂台</h3><p><strong id="bank-count">1,317 題</strong>・多領域隨機出題</p><small>優先抽取雙方都未遇過的題目。</small></div><div class="arena-reward"><span class="free-label">免費對戰</span><strong id="win-reward"><img class="game-icon" src="./art/ui-coin.webp" alt="" aria-hidden="true" draggable="false"><span>+40</span></strong><small>每場勝利獎勵</small></div></div>
+<div class="arena-entry"><div class="arena-entry-icon" aria-hidden="true"><img class="game-icon" src="./art/ui-books.webp" alt="" aria-hidden="true" draggable="false"></div><div><h3>單一知識擂台</h3><p><strong id="bank-count">2,008 題</strong>・<span id="category-count">34 領域・隨機出題</span></p><small>優先抽取雙方都未遇過的題目。</small></div><div class="arena-reward"><span class="free-label">免費對戰</span><strong id="win-reward"><img class="game-icon" src="./art/ui-coin.webp" alt="" aria-hidden="true" draggable="false"><span>+40</span></strong><small>每場勝利獎勵</small></div></div>
 <div class="section-header"><div><span class="kicker">02 / PLAYER</span><h2>你的選手</h2></div><button id="random-name" class="text-btn">換個搞笑暱稱 ↻</button></div>
 <div class="player-card"><div class="mini-monkey" id="profile-art"></div><div class="player-info"><label for="nickname">參賽暱稱</label><input id="nickname" maxlength="14" autocomplete="off" placeholder="你的暱稱"><div class="wearing"><span id="current-skin">翰林學士</span><button class="text-btn" id="open-collection" type="button">更換造型 →</button></div></div><div class="player-stat"><span>總勝場</span><strong id="wins">0</strong></div></div>
 </div>
 <aside class="column"><div class="section-header"><div><span class="kicker">03 / BATTLE MODE</span><h2>準備開戰</h2></div></div>
-<div class="mode-panel"><div class="mode-title"><div class="mode-icon"><img class="game-icon" src="./art/ui-quills.webp" alt="" aria-hidden="true" draggable="false"></div><div><h3>好友對戰</h3><p>建立房間，邀請朋友來挑戰。</p></div></div>
+<div class="mode-panel"><div class="mode-title"><div class="mode-icon"><img class="game-icon" src="./art/ui-quills.webp" alt="" aria-hidden="true" draggable="false"></div><div><h3>好友對戰</h3><p>建立房間，邀請朋友來挑戰（雙方需使用同一版本）。</p></div></div>
 <button id="host" class="button primary">建立好友房 <span>→</span></button>
 <div class="join-line"><input id="room-input" type="text" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="輸入 6 位房號" aria-label="好友房號"><button id="join" class="button secondary">加入</button></div>
 <div class="line"></div><div class="mode-title"><div class="mode-icon amber"><img class="game-icon" src="./art/ui-cap.webp" alt="" aria-hidden="true" draggable="false"></div><div><h3>電腦關主</h3><p>先練手速，挑戰翰林學士；勝利也能獲得香蕉幣。</p></div></div>
@@ -64,7 +64,7 @@
 <section id="result" class="result-panel" hidden></section>
 <section id="history-panel" class="history-panel"><div class="section-header"><div><span class="kicker">YOUR RECORD</span><h2>最近戰績</h2></div><span class="section-note">僅儲存在目前瀏覽器</span></div><div id="history"></div></section>
 </main>
-<footer class="frame footer"><span>猴三毛・腦力擂台 / 繁體中文</span><span>測試版本 KA-050</span></footer>
+<footer class="frame footer"><span>猴三毛・腦力擂台 / 繁體中文</span><span>測試版本 KA-060</span></footer>
 <dialog id="rule-dialog"><div class="dialog-head"><h2>擂台規則</h2><button class="button ghost" id="close-rules">關閉 ✕</button></div>
 <ol><li>每局 8 題，雙方同時收到題目與四個選項。</li><li>領域標籤與題目同時顯示，作答限時 10 秒；兩人都鎖定答案即刻揭曉。答錯或超時均為 0 分。</li><li>答對時以 500～1,000 基礎分計算，越早作答分數越高。</li><li>連續答對 2、3、4、5 題分別為 1.25、1.5、1.75、2 倍，最高 2 倍。</li><li>第 8 題再乘 2；總分高者獲勝。</li><li>所有對戰免費，完成一場並獲勝可得到 40 香蕉幣；落敗、平手均不扣款。香蕉幣可解鎖造型，僅遊戲內使用，無現金價值。</li><li>好友房由房主計時與裁決；網路斷線可重連，但遊戲時間不停止。提前離開不會取得該局獎勵，也不會扣除香蕉幣。</li></ol><p class="muted">房主與關主模式皆為休閒用途，尚無雲端帳號、公共配對或防作弊伺服器。</p></dialog>
 </body></html>

@@ -1,7 +1,7 @@
 {
-  "build": "KA-050",
-  "questionCount": 1317,
-  "categoryCount": 16,
+  "build": "KA-060",
+  "questionCount": 2008,
+  "categoryCount": 34,
   "arenaCount": 1,
   "rounds": 8,
   "seconds": 10,
@@ -26,5 +26,8 @@
   "illustratedUI": true,
   "academyBackground": true,
   "illustratedReactionProps": 10,
-  "uiIllustrations": 16
+  "uiIllustrations": 16,
+  "addedQuestions": 691,
+  "questionBankRevision": "20261130",
+  "multiplayerProtocol": "sanmao-knowledge-v4"
 }

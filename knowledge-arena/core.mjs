@@ -1,7 +1,7 @@
-import { QUESTIONS } from './questions.mjs?v=020';
+import { QUESTIONS } from './questions.mjs?v=060';
 import {normalizeSkin} from './skins.mjs?v=050';
-export const BUILD='KA-050';
-export const PROTOCOL='sanmao-knowledge-v3';
+export const BUILD='KA-060';
+export const PROTOCOL='sanmao-knowledge-v4';
 export const ROUND_COUNT=8;
 export const ANSWER_MS=10000;
 export const REVEAL_MS=3000;
@@ -23,6 +23,7 @@ export function shuffle(items,random=Math.random){
 }
 const questionIds=new Set(QUESTIONS.map(q=>q.id));
 export const TOTAL_QUESTIONS=QUESTIONS.length;
+export const TOTAL_CATEGORIES=new Set(QUESTIONS.map(q=>q.category)).size;
 export function normalizeSeen(value){
   if(!Array.isArray(value))return [];
   return [...new Set(value.filter(id=>typeof id==='string'&&questionIds.has(id)))];
@@ -51,6 +52,7 @@ export function buildDeck(stageId,random=Math.random,seenIds=[],guestSeenIds=[])
   const hostSet=new Set(hostSeen),guestSet=new Set(guestSeen);
   const chosen=[],categories=new Set();
   function take(pool,randomizeCategories=true){
+    if(chosen.length>=ROUND_COUNT)return;
     const groups=new Map(),remaining=[];
     for(const q of pool){
       if(!groups.has(q.category))groups.set(q.category,[]);
@@ -70,11 +72,15 @@ export function buildDeck(stageId,random=Math.random,seenIds=[],guestSeenIds=[])
     }
   }
   take(shuffle(QUESTIONS.filter(q=>!hostSet.has(q.id)&&!guestSet.has(q.id)),random));
-  take(shuffle(QUESTIONS.filter(q=>!hostSet.has(q.id)&&guestSet.has(q.id)),random));
+  // Symmetric fallback: if shared-unseen runs short, either player may still
+  // receive a new question. Neither side's history is privileged.
+  if(chosen.length<ROUND_COUNT&&guestSeen.length) take(shuffle(QUESTIONS.filter(q=>hostSet.has(q.id)!==guestSet.has(q.id)),random));
   if(chosen.length<ROUND_COUNT){
     const byId=new Map(QUESTIONS.map(q=>[q.id,q]));
-    // Recycle strictly oldest first, preserving diversity where possible.
-    const oldest=hostSeen.slice(0,ROUND_COUNT*2).map(id=>byId.get(id));
+    // Recycle from the oldest sixteen shared questions, preserving diversity.
+    const oldest=hostSeen.filter(id=>guestSet.has(id)).slice(0,ROUND_COUNT*2).map(id=>byId.get(id));
+    // Solo mode has no guest history: everything may already be seen by host.
+    if(!guestSeen.length) oldest.push(...hostSeen.slice(0,ROUND_COUNT*2).map(id=>byId.get(id)));
     take(oldest,false);
   }
   return shuffle(chosen,random).map(q=>{

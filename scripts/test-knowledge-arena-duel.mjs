@@ -69,7 +69,7 @@ assert.equal(host.nodes.coins.textContent,'640');assert.equal(host.nodes['curren
 choose(host,'classic').onclick();assert.equal(host.nodes.coins.textContent,'640');
 choose(host,'ranger').onclick();assert.equal(host.nodes.coins.textContent,'640');
 assert.equal(host.nodes['current-skin'].textContent,'考古研究員');
-assert.match(host.nodes['bank-count'].textContent,/1,317/);
+assert.match(host.nodes['bank-count'].textContent,/2,008/);
 host.nodes.nickname.value='房主';guest.nodes.nickname.value='挑戰者';
 await host.click('host');await drain();const code=host.nodes['room-code'].textContent;assert.match(code,/^\d{6}$/);
 guest.nodes['room-input'].value=code;await guest.click('join');await drain();
