@@ -69,9 +69,15 @@ jobs:
         uses: actions/upload-pages-artifact@v4
         with:
           path: .
+          name: github-pages-${{ github.run_attempt }}
+      - name: Wait for the Pages artifact index
+        # Artifact metadata can briefly lag the upload acknowledgement.
+        run: sleep 15
       - name: Deploy Pages
         id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
       - name: Verify the public Orchard game in Chrome
         env:
           ORCHARD_SCREENSHOTS: ${{ runner.temp }}
