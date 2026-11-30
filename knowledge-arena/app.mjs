@@ -1,4 +1,4 @@
-import {AcademyAudio,AnswerSoundTracker,AUDIO_SETTINGS_KEY} from './audio-director.mjs?v=130';
+import {AcademyAudio,AnswerSoundTracker,AUDIO_SETTINGS_KEY} from './audio-director.mjs?v=130.1';
 import {emptySeries,normalizeSeries,recordFinishedMatch,seriesLeader} from './series-stats.mjs?v=110.3';
 import {captureQuestionViewport,restoreQuestionViewport,settleQuestionViewport} from './mobile-viewport.mjs?v=110.2';
 import {renderResultSummary} from './result-summary.mjs?v=100';
@@ -631,7 +631,7 @@ $('reconnect').onclick=()=>{transport?.reconnect();roomStatus='正在重新連�
 $('arena-reconnect').onclick=()=>{transport?.reconnect();roomStatus='正在重新連線…';if(view)renderBattle(view,1,true);};
 $('leave-room').onclick=leave;$('quit').onclick=leave;
 $('copy-code').onclick=async()=>{
-  const url=new URL(location.href);url.searchParams.set('room',roomCode);url.searchParams.set('v','130');
+  const url=new URL(location.href);url.searchParams.set('room',roomCode);url.searchParams.set('v','130.1');
   try{await navigator.clipboard.writeText(url.href);notice('已複製邀請連結，傳給好友即可。');}
   catch{notice('邀請房號：'+roomCode+'（此瀏覽器無法使用剪貼簿）');}
 };

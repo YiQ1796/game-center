@@ -26,7 +26,7 @@ const chrome=spawn(process.env.CHROME_BIN||'google-chrome',['--headless','--no-s
 let diagnostic='',browserError;chrome.stderr.on('data',d=>{diagnostic+=d;});chrome.on('error',e=>{browserError=e;});
 const closed=new Promise(r=>chrome.once('close',r));let ws;
 async function exerciseAudio(){
-  const {AcademyAudio}=await import('./audio-director.mjs?v=130');
+  const {AcademyAudio}=await import('./audio-director.mjs?v=130.1');
   const {CUE_TIMING}=await import('./audio/cue-timing.mjs?v=130');
   const assert=(ok,message)=>{if(!ok)throw Error(message);};
   const audio=new AcademyAudio({music:true,effects:true});
@@ -34,7 +34,7 @@ async function exerciseAudio(){
   const deadline=performance.now()+8000;
   while((!audio.musicSource||!audio.buffers.effects)&&performance.now()<deadline)await new Promise(r=>setTimeout(r,25));
   assert(audio.context?.state==='running','audio gesture did not unlock context');
-  assert(audio.musicSource?.loop===true,'original background loop did not start');
+  assert(audio.musicSource?.loop===true,'original background loop did not start: '+JSON.stringify({errors:audio.loadErrors,loaded:Object.keys(audio.buffers),state:audio.context.state,hidden:audio.hidden}));
   assert(Math.abs(audio.buffers.music.duration-48)<.16,'incorrect music duration');
   assert(Math.abs(audio.buffers.effects.duration-19.78)<.16,'incorrect cue-sprite duration');
   const samples=audio.buffers.effects.getChannelData(0),rate=audio.buffers.effects.sampleRate;
@@ -389,7 +389,7 @@ try{
   await call('Page.addScriptToEvaluateOnNewDocument',{source:
     'if(location.pathname.includes("/knowledge-arena/")) localStorage.setItem("sanmao:knowledge:seen:v2",'+JSON.stringify(JSON.stringify(oldHistory))+');'
   });
-  const address='http://127.0.0.1:'+server.address().port+'/knowledge-arena/index.html?v=130';
+  const address='http://127.0.0.1:'+server.address().port+'/knowledge-arena/index.html?v=130.1';
   for(const [width,height,correct] of [[1440,900,true],[390,844,false]]){
     await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<500});
     await call('Page.navigate',{url:address+'&qa='+width});

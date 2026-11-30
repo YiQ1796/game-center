@@ -31,10 +31,10 @@ export class AnswerSoundTracker{
 const ASSETS={music:'./audio/academy-morning.mp3?v=130',effects:'./audio/academy-cues.mp3?v=130'};
 const MUSIC_VOLUME=.26,EFFECT_VOLUME=.57;
 export class AcademyAudio{
-  constructor(settings,{Context=globalThis.AudioContext||globalThis.webkitAudioContext,fetcher=globalThis.fetch,clock=Date.now}={}){
+  constructor(settings,{Context=globalThis.AudioContext||globalThis.webkitAudioContext,fetcher=globalThis.fetch?.bind(globalThis),clock=Date.now}={}){
     this.settings=normalizeAudioSettings(settings);
     this.Context=Context;this.fetcher=fetcher;this.clock=clock;
-    this.context=null;this.buffers={};this.loading={};this.hidden=false;
+    this.context=null;this.buffers={};this.loading={};this.loadErrors={};this.hidden=false;
     this.musicSource=null;this.effectSource=null;this.musicOffset=0;this.musicStarted=0;this.pending=null;
   }
   // Call within a click/touch or keyboard gesture, including iOS Safari.
@@ -60,13 +60,13 @@ export class AcademyAudio{
       .then(response=>{if(!response.ok)throw Error('audio asset unavailable');return response.arrayBuffer();})
       .then(bytes=>context.decodeAudioData(bytes))
       .then(buffer=>{
-        this.buffers[channel]=buffer;
+        this.buffers[channel]=buffer;delete this.loadErrors[channel];
         this.startMusic();
         if(channel==='effects'&&this.pending){
           const cue=this.pending;this.pending=null;
           if(this.clock()-cue.at<1000)this.play(cue.name);
         }
-      }).catch(()=>{/* Retry on the next user gesture. */})
+      }).catch(error=>{this.loadErrors[channel]=String(error);/* Retry on the next user gesture. */})
       .finally(()=>{delete this.loading[channel];});
   }
   refresh(){
@@ -98,7 +98,7 @@ export class AcademyAudio{
       this.musicGain.gain.linearRampToValueAtTime(this.effectSource?MUSIC_VOLUME*.5:MUSIC_VOLUME,now+.22);
       source.start(0,this.musicOffset%source.buffer.duration);
       this.musicSource=source;this.musicStarted=now;
-    }catch{/* Unsupported playback must not interrupt a match. */}
+    }catch(error){this.loadErrors.playback=String(error);/* Audio never interrupts a match. */}
   }
   stopMusic(){
     if(!this.musicSource)return;
