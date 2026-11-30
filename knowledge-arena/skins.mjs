@@ -3,12 +3,12 @@
 const entry=(id,name,rarity,price,asset)=>Object.freeze({id,name,rarity,price,asset,sheet:false});
 export const SKINS=Object.freeze([
   entry('classic','書童猴三毛','初始學員',0,'./art/academy-bookworm.webp'),
-  entry('scholar','翰林學士','初始學員',0,'./art/academy-scholar.webp'),
+  entry('scholar','翰林學士','初始學員',0,'./art/academy-scholar.webp?v=070'),
   entry('staff','天文觀測員','研習造型',160,'./art/academy-astronomer.webp'),
   entry('mage','自然博物學家','研習造型',240,'./art/academy-naturalist.webp'),
   entry('ranger','考古研究員','專題學者',360,'./art/academy-archaeologist.webp'),
   entry('guardian','理化研究員','專題學者',480,'./art/academy-scientist.webp'),
-  entry('shadow','文史教授','榮譽學者',600,'./art/academy-historian.webp'),
+  entry('shadow','文史教授','榮譽學者',600,'./art/academy-historian.webp?v=070'),
   entry('archmage','榮譽院士','榮譽學者',800,'./art/academy-fellow.webp')
 ]);
 export const DEFAULT_SKIN='scholar';

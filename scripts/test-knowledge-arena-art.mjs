@@ -27,3 +27,6 @@ assert.equal(layer.dataset.tauntSeat,'1');
 director.sync({id:'game',index:0,phase:'reveal'});assert.equal(layer.dataset.tauntSeat,undefined);
 director.launch(0,1);assert.equal(layer.dataset.tauntSeat,'0');director.reset();assert.equal(layer.dataset.tauntSeat,undefined);
 console.log('PASS: 16 illustrated transparent UI assets, reading hall, no OS emoji, taunt sync/cleanup');
+
+for(const filename of ['engraved-corner','verdict-correct','verdict-wrong','verdict-timeout']) assert.match(readFileSync(root+'art/'+filename+'.svg','utf8'),/<svg[^>]+viewBox=/);
+console.log('PASS: locally authored vector O/X/clock seals and hand-engraved frame ornament');

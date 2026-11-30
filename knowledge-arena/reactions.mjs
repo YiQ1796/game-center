@@ -14,7 +14,7 @@ const lines={
   'double-clock':['時間不等猴呀！','時間不等猴呀！'],
   'missed-clock':['時間不等猴呀！','時間不等猴呀！']
 };
-const labels={'banana-toss':'香蕉飛彈','pan-drop':'天降平底鍋','paper-flight':'知識紙飛機','book-bonk':'知識大補帖','peel-slip':'香蕉皮滑倒','high-five':'默契擊掌','double-trophy':'雙猴喝采','double-pan':'雙重鍋擊','double-book':'一起補習','double-clock':'時間警報','missed-clock':'時間警報'};
+const labels={'banana-toss':'香蕉慰勞（道具）','pan-drop':'天降平底鍋','paper-flight':'知識紙飛機','book-bonk':'知識大補帖','peel-slip':'香蕉皮滑倒','high-five':'默契擊掌','double-trophy':'雙猴喝采','double-pan':'雙重鍋擊','double-book':'一起補習','double-clock':'時間警報','missed-clock':'時間警報'};
 const hash=id=>Array.from(String(id)).reduce((n,ch)=>(Math.imul(n,31)+ch.charCodeAt(0))>>>0,0);
 export function reactionPlan(v){
   if(v?.phase!=='reveal')return null;
@@ -29,7 +29,7 @@ export function reactionPlan(v){
 export function reactionSpeech(v,seat){
   const plan=reactionPlan(v);
   if(!plan)return null;
-  if(plan.kind==='missed-clock'&&seat===plan.source)return '答錯啦，下題再戰！';
+  if(plan.kind==='missed-clock'&&seat===plan.source)return '下題再戰！';
   return lines[plan.kind][seat===plan.source?0:1];
 }
 
@@ -85,9 +85,16 @@ export class ReactionDirector {
   impact(seat,level='head',slip=false){
     const point=this.point(seat,level),art=this.actor(seat);
     this.prop('burst',[{...point,scale:.35},{...point,scale:1.1,offset:.25},{...point,scale:1.45,opacity:0}],540,this.size*1.15);
+    // Short ink-colored impact lines stay around the struck actor; they are
+    // not flying stars/coins and never cross to another player's wallet.
     for(let i=0;i<4;i++){
-      const angle=i*Math.PI/2+.4;
-      this.prop('star',[{...point,scale:.6},{x:point.x+Math.cos(angle)*this.size*.72,y:point.y+Math.sin(angle)*this.size*.64,angle:130,scale:.9,opacity:0}],650,this.size*.33);
+      const angle=i*Math.PI/2+.4,dx=Math.cos(angle),dy=Math.sin(angle);
+      const line=document.createElement('span');line.className='reaction-impact-line';
+      this.layer.append(line);
+      this.effect(line,[
+        {transform:`translate(${point.x+dx*10}px,${point.y+dy*10}px) rotate(${angle}rad) scaleX(.3)`,opacity:1},
+        {transform:`translate(${point.x+dx*this.size*.58}px,${point.y+dy*this.size*.58}px) rotate(${angle}rad) scaleX(1.05)`,opacity:0}
+      ],530,'ease-out');
     }
     if(!art||this.reduced)return;
     this.effect(art,slip?[
@@ -143,6 +150,6 @@ export class ReactionDirector {
       }
       case 'missed-clock':this.drop('clock',target);this.drop('book',source);break;
     }
-    this.later(2250,()=>this.layer.querySelectorAll('.reaction-prop').forEach(node=>node.remove()));
+    this.later(2250,()=>this.layer.querySelectorAll('.reaction-prop,.reaction-impact-line').forEach(node=>node.remove()));
   }
 }

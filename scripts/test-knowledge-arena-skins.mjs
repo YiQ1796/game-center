@@ -23,7 +23,7 @@ assert.equal(normalizeInventory({...base,equippedSkin:'archmage'}).equippedSkin,
 assert.equal(getSkin('https://evil.invalid').id,'scholar');
 assert.equal(resultReward('win'),WIN_REWARD);assert.equal(resultReward('draw'),0);assert.equal(resultReward('loss'),0);
 for(const skin of SKINS){
- const file=resolve('knowledge-arena',skin.asset);
+ const file=resolve('knowledge-arena',skin.asset.split('?')[0]);
  assert.ok(existsSync(file),skin.id+' asset missing');
  const img=readFileSync(file);
  assert.equal(img.toString('ascii',0,4),'RIFF');assert.equal(img.toString('ascii',8,12),'WEBP');

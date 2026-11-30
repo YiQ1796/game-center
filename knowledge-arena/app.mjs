@@ -1,6 +1,6 @@
-import {BUILD,PROTOCOL,STAGES,ROUND_COUNT,ANSWER_MS,TOTAL_QUESTIONS,TOTAL_CATEGORIES,normalizeSeen,rememberQuestions,encodeSeen,decodeSeen,stageById,validRoomCode,cleanName,streakMultiplier,createMatch,advance,submitAnswer,publicView} from './core.mjs?v=060';
-import {ReactionDirector,reactionSpeech} from './reactions.mjs?v=050';
-import {SKINS,DEFAULT_SKIN,WIN_REWARD,getSkin,normalizeSkin,normalizeInventory,selectSkin,resultReward} from './skins.mjs?v=050';
+import {BUILD,PROTOCOL,STAGES,ROUND_COUNT,ANSWER_MS,TOTAL_QUESTIONS,TOTAL_CATEGORIES,normalizeSeen,rememberQuestions,encodeSeen,decodeSeen,stageById,validRoomCode,cleanName,streakMultiplier,createMatch,advance,submitAnswer,publicView} from './core.mjs?v=070';
+import {ReactionDirector,reactionSpeech} from './reactions.mjs?v=070';
+import {SKINS,DEFAULT_SKIN,WIN_REWARD,getSkin,normalizeSkin,normalizeInventory,selectSkin,resultReward} from './skins.mjs?v=070';
 import {preloadReactionArt} from './reaction-art.mjs?v=050';
 import {TauntEffects} from './taunt-effects.mjs?v=050';
 import {PeerRoom} from './peer-room.mjs';
@@ -13,6 +13,12 @@ const uiIcon=(name,extra='')=>{
   img.src='./art/ui-'+name+'.webp';img.alt='';img.draggable=false;img.setAttribute('aria-hidden','true');
   return img;
 };
+// Verdicts use illustrated seals, never platform-dependent glyphs or color alone.
+function verdictSeal(state,extra=''){
+  const seal=e('img','verdict-seal verdict-'+state+(extra?' '+extra:''));
+  seal.src='./art/verdict-'+state+'.svg';seal.alt={correct:'答對',wrong:'答錯',timeout:'超時'}[state];
+  seal.draggable=false;return seal;
+}
 function iconText(node,name,text){node.replaceChildren(uiIcon(name),e('span','',text));return node;}
 const fmt=n=>Number(n||0).toLocaleString('zh-TW');
 const setHidden=(id,hidden)=>$(id).hidden=hidden;
@@ -268,7 +274,7 @@ function tick(){
   }
   if(view?.phase==='answer'||view?.phase==='reveal'){
     updateTimer(view);
-    if(mode==='bot'&&botTauntDue&&now()>=botTauntDue){botTauntDue=0;showTaunt(1,pick(['實力可不是靠嘴巴呢！','等會兒就知道誰是學者了！','香蕉幣在看著我們！','哈哈，下一題見真章！']));}
+    if(mode==='bot'&&botTauntDue&&now()>=botTauntDue){botTauntDue=0;showTaunt(1,pick(['實力可不是靠嘴巴呢！','等會兒就知道誰是學者了！','下一題再來挑戰！','哈哈，下一題見真章！']));}
     renderSpeeches(view);
   }
 }
@@ -279,7 +285,7 @@ function updateTimer(v){
   bar.classList.toggle('urgent',!revealed&&remaining<3000);
   bar.classList.toggle('revealed',revealed);
   $('timer-text').classList.toggle('revealed',revealed);
-  $('timer-text').textContent=revealed?'✓ 正解揭曉':(remaining/1000).toFixed(1);
+  $('timer-text').textContent=revealed?'答案揭曉':(remaining/1000).toFixed(1);
   setHidden('timer-unit',revealed);
 }
 // Each displayed player owns a speech bubble. Keep manually triggered speech
@@ -326,7 +332,7 @@ function playerCard(id,v,seat,localSeat){
   const skin=getSkin(v.skins?.[seat]),state=poseState(v,seat),revealed=v.phase==='reveal';
   const correct=state==='correct',art=costumeArt(skin.id,'battle-costume'),stats=e('div','battle-stats');
   const speech=e('div','avatar-speech');speech.setAttribute('aria-live','polite');speechNodes[seat]=speech;
-  const labels={ready:'作答中',locked:'已作答',correct:'答對！',wrong:'答錯！',timeout:'超時'};
+  const labels={ready:'作答中',locked:'已鎖定'};
   art.classList.add('pose-'+state);
   const pedestal=e('div','battle-portrait portrait-'+state);
   if(correct){
@@ -337,7 +343,9 @@ function playerCard(id,v,seat,localSeat){
   }else if(state==='wrong'||state==='timeout'){
     const miss=uiIcon(state==='timeout'?'clock':'drop','answer-miss');pedestal.append(miss);
   }
-  pedestal.append(art,e('span','pose-status'+(correct?' good':''),labels[state]));
+  pedestal.append(art);
+  if(revealed)pedestal.append(verdictSeal(state,'portrait-verdict'));
+  else pedestal.append(e('span','pose-status',labels[state]));
   const character=e('div','battle-character');character.append(speech,pedestal);
   stats.append(e('div','player-label',seat===localSeat?'你的分數':mode==='bot'?'電腦關主':'好友對手'),
     e('div','score-name',v.names[seat]),e('div','skin-caption',skin.name),e('div','score-number',fmt(v.scores[seat])));
@@ -368,24 +376,45 @@ function renderBattle(v,seat,force=false){
   setHidden('special',v.index!==ROUND_COUNT-1);setHidden('arena-reconnect',role!=='guest'||hostAlive);
   $('category').textContent=v.category;const body=$('question-body');const options=$('options');const feedback=$('answer-feedback');body.replaceChildren();options.replaceChildren();feedback.replaceChildren();
     body.textContent=v.prompt;
-    const selected=v.selected[seat],opponentLocked=v.locked[1-seat];
-    $('battle-status').textContent=v.phase==='reveal'?'答案揭曉':v.locked[seat]?'已鎖定答案，等待對方':opponentLocked?'對手已經作答！':'搶答中・時間就是分數';
+    const reveal=v.phase==='reveal';
+    // A pending guest answer is highlighted immediately, before network acknowledgement.
+    // Never display an opponent's chosen answer before the authoritative reveal.
+    const pending=pendingAnswer?.id===v.id&&pendingAnswer.round===v.index;
+    const selected=v.selected[seat]??(!reveal&&pending?pendingAnswer.choice:null);
+    const opponentSelected=reveal?v.selected[1-seat]:null;
+    const opponentLocked=v.locked[1-seat];
+    $('question-card').dataset.phase=v.phase;
+    $('battle-status').textContent=reveal?'答案揭曉':v.locked[seat]||pending?'已鎖定答案，等待對方':opponentLocked?'對手已經作答！':'搶答中・時間就是分數';
     if((role==='guest'&&!hostAlive)||(role==='host'&&!guestConnected))$('battle-status').textContent+=' · '+(role==='guest'?'正在重連':'對手離線');
     v.choices.forEach((choice,i)=>{
-      const btn=e('button','option');btn.append(e('span','letter','ABCD'[i]),e('span','option-text',choice));btn.dataset.choice=i;
-      const reveal=v.phase==='reveal';
-      if(reveal&&i===v.correct)btn.classList.add('correct');
-      else if(reveal&&i===selected&&i!==v.correct)btn.classList.add('wrong');
-      else if(!reveal&&i===selected)btn.classList.add('selected');
-      if(reveal&&i===v.correct)btn.append(e('span','option-tag','✓ 正解'));
-      if(reveal&&v.selected[1-seat]===i)btn.append(e('span','option-tag','對手選擇'));
-      btn.disabled=v.phase!=='answer'||v.locked[seat]||Boolean(pendingAnswer)||(role==='guest'&&!hostAlive);
+      const btn=e('button','option');
+      btn.append(e('span','letter','ABCD'[i]),e('span','option-text',choice));
+      btn.dataset.choice=i;
+      const isMine=i===selected,isOpponent=i===opponentSelected;
+      const outcome=reveal?(i===v.correct?'correct':isMine||isOpponent?'wrong':''):'';
+      if(outcome)btn.classList.add(outcome);
+      if(isMine)btn.classList.add('my-choice');
+      if(isOpponent)btn.classList.add('opponent-choice');
+      if(!reveal&&isMine)btn.classList.add('selected');
+      btn.setAttribute('aria-pressed',String(isMine));
+      if(outcome||isMine||isOpponent){
+        const trail=e('span','option-trail');
+        if(outcome)trail.append(verdictSeal(outcome,'option-verdict'));
+        if(isMine||isOpponent){
+          const tags=e('span','option-tags');
+          if(isMine)tags.append(e('span','option-tag self-tag',reveal?'你':'已鎖定'));
+          if(isOpponent)tags.append(e('span','option-tag rival-tag','對手'));
+          trail.append(tags);
+        }
+        btn.append(trail);
+      }
+      btn.disabled=v.phase!=='answer'||v.locked[seat]||pending||(role==='guest'&&!hostAlive);
       btn.onclick=()=>answer(i);options.append(btn);
     });
-    if(v.phase==='reveal'){
-      const good=selected===v.correct;
-      feedback.append(e('strong','',good?'答對了！ +'+fmt(v.gain[seat])+' 分　':selected===null?'時間到！　':'答錯了！　'),e('span','',v.explanation));
-    }else if(v.locked[seat]||pendingAnswer)feedback.textContent='答案已送出，揭曉前不顯示對手選項。';
+    if(reveal){
+      const state=poseState(v,seat);
+      feedback.append(verdictSeal(state,'feedback-verdict'),e('strong','round-points','+'+fmt(v.gain[seat])+' 分'),e('span','round-explanation',v.explanation));
+    }else if(v.locked[seat]||pending)feedback.textContent='答案已送出，揭曉前不顯示對手選項。';
   updateTimer(v);if(first)window.scrollTo({top:0,behavior:'instant'});
 }
 function answer(choice){

@@ -242,3 +242,194 @@ body{background-color:#f5efdf;background-image:linear-gradient(90deg,#f7f2e5b0,#
 @media(max-width:800px){.skin-visual{min-height:160px;padding:17px 2px 6px}.collection-costume{height:149px}.hero .hero-art>img:not(.game-icon){height:250px}.battle-costume:not(.sheet){height:128px}}
 @media(max-width:490px){body{background-size:auto 100vh;background-position:center top}.collection-costume{height:130px}.skin-visual{min-height:143px}.skin-card{padding:7px;gap:4px}.skin-card.equipped{padding:6px}.skin-title{font-size:.9rem}.skin-description{font-size:.72rem}.skin-card .button{font-size:.74rem}.skin-visual::after{inset:13px 12px}.hero .hero-art>img:not(.game-icon){height:184px}.battle-costume:not(.sheet){height:101px}.avatar-speech.taunting::before{width:25px;height:25px;right:-7px;top:-9px}.answer-miss.game-icon{width:23px;height:23px}.avatar-effects .game-icon{width:16px;height:16px}.battle-line .talk-button{font-size:.72rem}.talk-button .game-icon{width:20px;height:20px}.wallet .game-icon{width:23px;height:23px}.mode-icon .game-icon{width:32px;height:32px}}
 @media(prefers-reduced-motion:reduce){.avatar-speech.taunting,.avatar-speech.taunting::before,.avatar-effects .game-icon{animation:none!important}.skin-card{transition:none}}
+
+/* KA-070: the Academy's engraved tournament board.
+   A fixed gold/wood frame, embossed letter tiles and separate verdict seals.
+   All decorative marks are locally authored vectors or CSS, not OS emoji. */
+.arena .scoreboard{
+  padding:13px;gap:12px;border:3px solid #89642e;border-radius:17px;
+  background:repeating-linear-gradient(96deg,#6f48280d 0 1px,transparent 1px 7px),
+    linear-gradient(160deg,#e0c58b,#f7e9c1 35%,#c2a16a 94%);
+  box-shadow:0 0 0 1px #513c22,0 5px 0 #725331,0 12px 24px #63451d30,
+    inset 0 0 0 2px #f9e3a6,inset 0 0 0 5px #ad82432b;
+}
+.competitor,.competitor.opponent{
+  border:2px solid #ad8949; border-radius:10px;
+  box-shadow:inset 0 0 0 2px #fff8de,0 2px 3px #49382036;
+  background:radial-gradient(ellipse at 25% 65%,#f7f3d9b0,transparent 63%),
+    repeating-linear-gradient(132deg,#7a8b6a09 0 1px,transparent 1px 5px),
+    linear-gradient(135deg,#e6e9d3,#b5c9a8);
+}
+.competitor.opponent{
+  background:radial-gradient(ellipse at 75% 65%,#fff5d8bc,transparent 63%),
+    repeating-linear-gradient(132deg,#906c3c0b 0 1px,transparent 1px 5px),
+    linear-gradient(135deg,#f0dfb5,#d6b777);
+}
+.round-center .versus{
+  display:grid;place-items:center;width:75px;height:63px;
+  font-size:2.35rem;color:#fff2c3;
+  background:linear-gradient(150deg,#735732,#3e3828);
+  border:2px solid #cfa85a;border-radius:11px 4px 11px 4px;
+  box-shadow:0 0 0 1px #876332,inset 0 0 0 2px #ffdf8d40,0 3px 0 #785628;
+  text-shadow:0 2px #36281a;transform:rotate(-5deg);
+}
+.round-center small{color:#513e25;font-weight:900}
+.round-dots .dot{background:#c7ac77;border-color:#9e7d45}
+.round-dots .dot.done{background:#496f50;border-color:#42613f}
+.round-dots .dot.current{background:#f5d67e;border-color:#a87529;box-shadow:0 0 0 2px #9b6e3550}
+.battle-portrait{padding-bottom:25px}
+.verdict-seal{display:block;object-fit:contain;flex-shrink:0;user-select:none;pointer-events:none}
+.portrait-verdict{
+  position:absolute;z-index:4;bottom:-2px;left:calc(50% - 24px);
+  width:48px;height:48px;filter:drop-shadow(0 3px 2px #58422355);
+  animation:verdict-stamp .46s cubic-bezier(.2,.72,.36,1.15) both;
+}
+.reaction-impact-line{position:absolute;top:0;left:0;width:18px;height:4px;transform-origin:left center;
+  clip-path:polygon(0 38%,100% 0,90% 100%,0 65%);background:#9d583b;pointer-events:none}
+
+/* Deep relief surround, parchment field and individually engraved corners. */
+.question-card{
+  padding:28px 32px 23px;border:3px solid #9b773b;border-radius:16px;
+  background:repeating-linear-gradient(101deg,#865b2310 0 1px,transparent 1px 6px),
+    radial-gradient(ellipse at top,#fffdf3,#f7eed9);
+  box-shadow:0 0 0 1px #5e4526,0 6px 0 #80613b,0 15px 35px #5b432e30,
+    inset 0 0 0 3px #f9e6b4,inset 0 0 0 5px #a982493b;
+  isolation:isolate;
+}
+.question-card::before,.question-card::after{
+  width:72px;height:72px;top:6px;bottom:auto;z-index:-1;
+  background:url('./art/engraved-corner.svg') center/contain no-repeat;opacity:.82;
+}
+.question-card::before{left:6px}
+.question-card::after{right:6px;transform:scaleX(-1)}
+.question-card .question-top{position:relative;z-index:1;padding:1px 4px 0}
+.question-top .category{
+  padding:8px 16px;border:1px solid #bba260;border-radius:4px 12px 4px 12px;
+  background:linear-gradient(#44634a,#284632);color:#fff2c3;
+  box-shadow:0 2px 0 #6e552c,inset 0 0 0 1px #f2d68b40;
+  font-size:.87rem;letter-spacing:.07em;
+}
+.timer{color:#76532c;min-width:85px;justify-content:flex-end}
+.timer #timer-text.revealed{
+  font-size:.88rem;font-weight:850;letter-spacing:.08em;color:#634b2f;
+  border-bottom:2px solid #bc9a57;padding:5px 7px;
+}
+.timer-track{
+  height:12px;margin:16px 4px 19px;border:1px solid #b79b61;border-radius:4px;
+  background:#d9c9a0;box-shadow:inset 0 2px 4px #654b3750,0 1px #fff8e4;
+}
+.timer-track #timer-bar{border-radius:3px;background:linear-gradient(0deg,#376b42,#a3c176 72%,#d5e29f);box-shadow:inset 0 1px #fff5c7}
+.timer-track #timer-bar.urgent{background:linear-gradient(0deg,#9c3030,#e78054)}
+.timer-track #timer-bar.revealed{background:linear-gradient(0deg,#a7823f,#eecb77 60%,#f4e5b1)}
+.question-body{
+  min-height:76px;font-size:clamp(1.18rem,2.5vw,1.85rem);margin:7px 6px 24px;
+  color:#25432f;line-height:1.45;letter-spacing:.025em;
+  text-shadow:0 1px #fffef8;
+}
+.options{gap:15px 16px}
+.option{
+  --edge:#b48b46;--plate:#e9d5a8;--ledge:#937344;
+  padding:14px 15px;min-height:88px;gap:11px;border:2px solid var(--edge);border-radius:8px;
+  background:linear-gradient(145deg,#fffaf0,#f3e4c5);
+  color:#2d4430;
+  box-shadow:0 3px 0 var(--ledge),0 6px 10px #664e3420,inset 0 0 0 2px #fff8e5;
+  font-size:1.03rem;font-weight:800;overflow:hidden;
+  transition:translate .15s ease,box-shadow .15s ease,background .15s ease;
+}
+.option::before{
+  content:'';position:absolute;inset:5px;border:1px solid #bba16c55;border-radius:4px;pointer-events:none
+}
+.option::after{
+  content:'';position:absolute;right:5px;top:5px;width:13px;height:13px;
+  background:url('./art/engraved-corner.svg') center/contain no-repeat;
+  transform:scaleX(-1);opacity:.75;pointer-events:none;
+}
+.option .letter{
+  width:42px;height:42px;flex:0 0 42px;
+  border:1px solid #93723a;border-radius:5px;background:linear-gradient(145deg,#f8e7b0,#e0c27b);
+  box-shadow:inset 0 0 0 2px #fff1ba88,0 2px 0 #a7813f;
+  color:#654a24;font:900 1.25rem Georgia,"Times New Roman",serif;text-shadow:0 1px #fff4c7;
+}
+.option .option-text{flex:1;position:relative;z-index:1;overflow-wrap:anywhere}
+.option:hover:not(:disabled){translate:0 -2px;transform:none;border-color:#a17c31;background:linear-gradient(145deg,#fff6d3,#e9cf92);box-shadow:0 5px 0 #8d6a2d,0 9px 12px #66532b22,inset 0 0 0 2px #fff8d9}
+.option:focus-visible{outline:3px solid #324d40;outline-offset:3px}
+.option:active:not(:disabled){translate:0 3px;transform:none;box-shadow:0 1px 0 #8d6a2d,inset 0 2px 4px #8a6b3535}
+.option.selected{
+  --edge:#d6b35a;--ledge:#5c492b;
+  padding:14px 15px;background:linear-gradient(130deg,#41674b,#244a36);
+  color:#fff5d6;box-shadow:0 3px 0 #71542b,0 0 0 2px #f5d67b,0 0 17px #b78e3d75,inset 0 0 0 2px #eac46c4a;
+  animation:choice-locked .35s ease-out both;
+}
+.option.selected::before{border-color:#efd17e97}
+.option.selected .letter{background:linear-gradient(135deg,#fff4be,#d5ad58);border:1px solid #f0cf77;color:#3d3827}
+.option-trail{position:relative;z-index:1;display:flex;align-items:center;flex:0 0 auto;gap:5px}
+.option-tags{display:flex;flex-direction:column;align-items:flex-end;gap:3px}
+.option-tag{
+  margin:0;padding:4px 7px;border-radius:3px;border:1px solid #a28751;
+  background:#f8eed4;color:#584927;line-height:1.12;font-size:.71rem;font-weight:850;white-space:nowrap
+}
+.option-tag.self-tag{background:#34543d;color:#fff3c7;border-color:#29462f}
+.option-tag.rival-tag{background:#f2d598;color:#5d4024;border-color:#aa8342}
+.option.selected .option-tag{color:#352b17;background:#efd28c;border-color:#fff2be;box-shadow:0 1px 0 #584a29}
+.option.correct{
+  --edge:#6d9256;--ledge:#50733c;
+  padding:14px 15px;background:linear-gradient(135deg,#f1f8d9,#bcd79f);color:#254b29;
+  box-shadow:0 3px 0 var(--ledge),0 0 0 2px #dfd79b,inset 0 0 0 2px #f6fce0;
+  animation:answer-bloom .72s ease-out both;
+}
+.option.correct .letter{background:linear-gradient(#b6d993,#6fa15b);color:#fff;border-color:#4a7139;text-shadow:0 1px #375330;box-shadow:inset 0 0 0 2px #d3e6bb75,0 2px 0 #52743e}
+.option.wrong{
+  --edge:#b0684c;--ledge:#8c4c32;
+  padding:14px 15px;background:linear-gradient(135deg,#fff1dd,#ecc1ab);
+  color:#652e29;box-shadow:0 3px 0 var(--ledge),inset 0 0 0 2px #ffe9d3;
+  animation:answer-rattle .44s ease-out both;
+}
+.option.wrong .letter{background:linear-gradient(#e8ad91,#b76852);color:#fff;border-color:#985340;text-shadow:0 1px #833d30;box-shadow:inset 0 0 0 2px #f9d6b475,0 2px 0 #8c4b3a}
+.option-verdict{
+  width:57px;height:57px;filter:drop-shadow(0 2px 2px #59432850);
+  animation:verdict-stamp .46s cubic-bezier(.2,.72,.36,1.15) both;
+}
+.question-card[data-phase="reveal"] .option:not(.correct):not(.wrong){background:#f0e6d2;border-color:#c4b58e;color:#776c53;box-shadow:0 2px 0 #bbaa85,inset 0 0 0 2px #fbf4e5}
+.feedback{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-height:58px;padding:15px 4px 0;line-height:1.5;color:#4a573d;font-size:.89rem}
+.feedback .feedback-verdict{width:39px;height:39px;animation:verdict-stamp .46s ease-out both}
+.feedback .round-points{min-width:63px;font-size:1.02rem;font-weight:900;color:#345539;white-space:nowrap}
+.feedback .round-explanation{flex:1;min-width:0;overflow-wrap:anywhere}
+.battle-hint{margin-top:9px;color:#5d624c;font-size:.77rem}
+@keyframes choice-locked{0%{scale:.98}45%{scale:1.015;filter:brightness(1.12)}100%{scale:1;filter:none}}
+@keyframes verdict-stamp{0%{transform:scale(1.65) rotate(-16deg);opacity:0}50%{transform:scale(.93) rotate(4deg);opacity:1}78%{transform:scale(1.06) rotate(-2deg)}100%{transform:scale(1) rotate(0);opacity:1}}
+@keyframes answer-bloom{0%{filter:brightness(1.28);box-shadow:0 3px 0 #50733c,0 0 0 7px #e0d37c70,inset 0 0 28px #fffacd}100%{filter:none;box-shadow:0 3px 0 #50733c,0 0 0 2px #dfd79b,inset 0 0 0 2px #f6fce0}}
+@keyframes answer-rattle{0%,100%{translate:0 0}18%,55%{translate:-3px 0}36%,73%{translate:3px 0}}
+@media(max-width:800px){
+  .arena .scoreboard{gap:7px;padding:9px}
+  .round-center .versus{width:57px;height:48px;font-size:1.9rem}
+  .question-card{padding:23px 20px 18px}
+  .option{gap:8px;padding:12px 10px}
+  .option.selected,.option.correct,.option.wrong{padding:12px 10px}
+  .option-verdict{width:47px;height:47px}
+  .option-trail{gap:3px}
+}
+@media(max-width:490px){
+  .arena .scoreboard{padding:5px;gap:4px;border-width:2px}
+  .competitor,.competitor.opponent{border-width:1px;padding:6px}
+  .round-center .versus{width:35px;height:35px;font-size:1.35rem;border-width:1px}
+  .battle-portrait{padding-bottom:19px}
+  .portrait-verdict{width:36px;height:36px;left:calc(50% - 18px);bottom:-1px}
+  .question-card{padding:18px 10px 12px;border-width:2px;border-radius:12px}
+  .question-card::before,.question-card::after{width:45px;height:45px}
+  .question-top .category{padding:7px 11px;font-size:.78rem}
+  .question-body{min-height:0;margin:9px 3px 17px;font-size:1.15rem}
+  .timer-track{height:10px;margin:12px 2px 12px}
+  .options{grid-template-columns:1fr;gap:9px}
+  .option,.option.selected,.option.correct,.option.wrong{min-height:61px;padding:9px 11px;gap:9px;font-size:.95rem}
+  .option .letter{width:35px;height:35px;flex-basis:35px;font-size:1.08rem}
+  .option-verdict{width:43px;height:43px}
+  .option-tag{font-size:.67rem;padding:3px 5px}
+  .feedback{font-size:.8rem;gap:6px;padding:10px 3px 0}
+  .feedback .feedback-verdict{width:32px;height:32px}
+  .feedback .round-points{min-width:48px;font-size:.9rem}
+  .feedback .round-explanation{flex-basis:100%}
+  .reaction-caption{max-width:140px;white-space:normal;text-align:center}
+}
+@media(prefers-reduced-motion:reduce){
+  .option,.verdict-seal{animation:none!important;transition:none!important}
+}

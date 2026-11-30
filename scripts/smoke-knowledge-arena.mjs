@@ -8,7 +8,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {QUESTIONS as TEST_BANK} from '../knowledge-arena/questions.mjs';
 
 const root=resolve(import.meta.dirname,'..');
-const mime={'.html':'text/html; charset=utf-8','.mjs':'text/javascript','.css':'text/css','.js':'text/javascript','.webp':'image/webp'};
+const mime={'.html':'text/html; charset=utf-8','.mjs':'text/javascript','.css':'text/css','.js':'text/javascript','.webp':'image/webp','.svg':'image/svg+xml'};
 const server=createServer(async(req,res)=>{
   try{
     const pathname=new URL(req.url,'http://localhost').pathname;
@@ -32,7 +32,7 @@ async function exercise(expectCorrect){
     do{if(test())return;await new Promise(r=>setTimeout(r,35));}while(performance.now()<deadline);
     throw Error(msg);
   };
-  const {SKINS}=await import('./skins.mjs?v=050');
+  const {SKINS}=await import('./skins.mjs?v=070');
   const {QUESTIONS}=await import('./questions.mjs?v=060');
   expect(SKINS.length===8,'skin catalogue missing');
   expect(QUESTIONS.length===2008&&el('bank-count').textContent==='2,008 題','expanded bank not loaded');
@@ -82,13 +82,27 @@ async function exercise(expectCorrect){
   for(const option of options){const r=option.getBoundingClientRect();expect(r.right<=innerWidth+1&&r.left>=-1,'expanded option overflows viewport');}
   const choice=options.find(b=>expectCorrect?b.querySelector('.option-text').textContent===correct:b.querySelector('.option-text').textContent!==correct);
   choice.click();
+  const locked=el('options').querySelector('.my-choice');
+  expect(locked?.getAttribute('aria-pressed')==='true','selected answer not visually locked');
+  if(el('question-card').dataset.phase==='answer'){
+    expect(locked.classList.contains('selected')&&getComputedStyle(locked).animationName.includes('choice-locked'),'selection effect missing');
+    expect(!el('options').querySelector('.opponent-choice'),'opponent answer leaked before reveal');
+  }
   expect(art('p0').classList.contains('pose-locked')||art('p0').classList.contains('pose-correct')||art('p0').classList.contains('pose-wrong'),'no locked/response pose');
   await until(()=>bubble('p1').classList.contains('taunting'),'bot did not reply from own character',2500);
-  await until(()=>el('timer-text').textContent.includes('正解揭曉'),'reveal missing',9500);
+  await until(()=>el('timer-text').textContent.includes('答案揭曉'),'reveal missing',9500);
   expect(art('p0').classList.contains(expectCorrect?'pose-correct':'pose-wrong'),'incorrect animation reaction');
   expect(getComputedStyle(art('p0')).animationName.includes(expectCorrect?'costume-win':'costume-shake'),'missing motion');
   expect(!!el('p0').querySelector(expectCorrect?'.answer-sparks':'.answer-miss'),'no reaction effect');
   expect(el('coins').textContent===balance,'balance changed before match completion');
+  const verdict=el('answer-feedback').querySelector(expectCorrect?'.verdict-correct':'.verdict-wrong');
+  expect(verdict,'feedback seal missing');await verdict.decode();
+  const correctSeal=el('options').querySelector('.option.correct .verdict-correct');
+  expect(correctSeal,'O seal missing');await correctSeal.decode();
+  expect(correctSeal.getBoundingClientRect().width>=38,'O seal too small');
+  if(!expectCorrect){const wrongSeal=el('options').querySelector('.option.my-choice .verdict-wrong');expect(wrongSeal,'X seal missing');await wrongSeal.decode();expect(wrongSeal.getBoundingClientRect().width>=36,'X seal too small');}
+  expect(el('p0').querySelector('.portrait-verdict'),'character verdict missing');
+  expect(!/正解|答對|答錯/.test(el('options').textContent),'textual verdict was not replaced');
   const layer=el('reaction-layer');
   expect(layer.dataset.reaction,'no interaction planned');
   await until(()=>layer.querySelector('.reaction-prop'),'missing animated prop',800);
@@ -103,7 +117,7 @@ async function exercise(expectCorrect){
 async function exerciseScenes(){
   const el=id=>document.getElementById(id);
   const expect=(value,msg)=>{if(!value)throw Error(msg);};
-  const {ReactionDirector,reactionPlan}=await import('./reactions.mjs?v=050');
+  const {ReactionDirector,reactionPlan}=await import('./reactions.mjs?v=070');
   // Move an isolated pair of scorecard clones, so the live timer cannot erase test scenes.
   const board=el('scoreboard').cloneNode(true);board.removeAttribute('id');
   board.style.position='fixed';board.style.top='120px';board.style.left='8px';board.style.right='8px';board.style.maxWidth='1000px';board.style.margin='auto';board.style.zIndex='10000';
@@ -126,6 +140,10 @@ async function exerciseScenes(){
       expect(p.getBoundingClientRect().width>10,plan.kind+' prop invisible');
       await new Promise(r=>setTimeout(r,760));
       expect(layer.querySelector('[data-prop="burst"]'),plan.kind+' impact not visible');
+      if(!['high-five','double-trophy'].includes(plan.kind)) {
+        expect(!layer.querySelector('[data-prop="star"]'),'wrong answer impact looked like currency');
+        expect(layer.querySelector('.reaction-impact-line'),'impact marks missing');
+      }
       director.reset();expect(layer.children.length===0,'effect cleanup failed');
     }
     expect(kinds.size===11,'missing scenes');
@@ -157,7 +175,7 @@ try{
   await call('Page.addScriptToEvaluateOnNewDocument',{source:
     'if(location.pathname.includes("/knowledge-arena/")) localStorage.setItem("sanmao:knowledge:seen:v2",'+JSON.stringify(JSON.stringify(oldHistory))+');'
   });
-  const address='http://127.0.0.1:'+server.address().port+'/knowledge-arena/index.html?v=060';
+  const address='http://127.0.0.1:'+server.address().port+'/knowledge-arena/index.html?v=070';
   for(const [width,height,correct] of [[1440,900,true],[390,844,false]]){
     await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<500});
     await call('Page.navigate',{url:address+'&qa='+width});

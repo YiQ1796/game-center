@@ -92,21 +92,43 @@ for(let i=0;i<8;i++){
  const question=host.nodes['question-body'].textContent;
  assert.equal(question,currentGuest.nodes['question-body'].textContent);
  const correct=QUESTIONS.find(q=>q.prompt===question).answer;
- const a=host.nodes.options.children.findIndex(b=>b.children[1].textContent===correct);
- const b=(a+1)%4;
+ const correctIndex=host.nodes.options.children.findIndex(b=>b.children[1].textContent===correct);
+ // Include two incorrect-answer variants in addition to the normal one-winner round:
+ // players choose two different wrong options, then both choose the same wrong option.
+ const hostCorrect=i!==1&&i!==2;
+ const a=hostCorrect?correctIndex:(correctIndex+2)%4;
+ const b=i===2?a:(correctIndex+1)%4;
  host.nodes.options.children[a].onclick();await drain();
- assert.ok(host.nodes.options.children.every(btn=>btn.disabled));assert.ok(findClass(host.nodes.p0,'pose-locked'));
+ assert.ok(host.nodes.options.children.every(btn=>btn.disabled));
+ assert.ok(findClass(host.nodes.options.children[a],'selected'));
+ assert.equal(host.nodes.options.children[a].attributes['aria-pressed'],'true');
+ assert.ok(!currentGuest.nodes.options.children.some(btn=>findClass(btn,'opponent-choice')));assert.ok(findClass(host.nodes.p0,'pose-locked'));
  if(i===0){
    // A fresh client using the same session resumes the same room and does not pay again.
    currentGuest=await client(guest.localStorage,guest.sessionStorage);await drain();
    assert.equal(currentGuest.nodes.coins.textContent,'0');assert.equal(skinArt(currentGuest.nodes.p0).dataset.skin,'classic');assert.equal(skinArt(currentGuest.nodes.p1).dataset.skin,'ranger');assert.equal(currentGuest.nodes['question-body'].textContent,question);
  }
- currentGuest.nodes.options.children[b].onclick();await drain();
- assert.match(host.nodes['answer-feedback'].textContent,/答對了/);
- assert.equal(host.nodes['timer-text'].textContent,'✓ 正解揭曉');
- assert.equal(currentGuest.nodes['timer-text'].textContent,'✓ 正解揭曉');
- assert.match(currentGuest.nodes['answer-feedback'].textContent,/答錯了/);
- assert.ok(findClass(host.nodes.p0,'pose-correct'));assert.ok(findClass(host.nodes.p0,'answer-sparks'));assert.ok(findClass(host.nodes.p1,'pose-wrong'));assert.ok(findClass(currentGuest.nodes.p0,'pose-wrong'));assert.ok(findClass(currentGuest.nodes.p1,'pose-correct'));
+ currentGuest.nodes.options.children[b].onclick();
+ assert.ok(findClass(currentGuest.nodes.options.children[b],'selected'));
+ assert.equal(currentGuest.nodes.options.children[b].attributes['aria-pressed'],'true');
+ await drain();
+ assert.ok(findClass(host.nodes['answer-feedback'],hostCorrect?'verdict-correct':'verdict-wrong'));
+ assert.ok(findClass(host.nodes.options.children[correctIndex],'verdict-correct'));
+ assert.ok(findClass(host.nodes.options.children[a],hostCorrect?'verdict-correct':'verdict-wrong'));
+ assert.ok(findClass(host.nodes.options.children[b],'verdict-wrong'));
+ assert.ok(findClass(host.nodes.options.children[a],'self-tag'));
+ assert.ok(findClass(host.nodes.options.children[b],'rival-tag'));
+ assert.equal(host.nodes['timer-text'].textContent,'答案揭曉');
+ assert.equal(currentGuest.nodes['timer-text'].textContent,'答案揭曉');
+ assert.ok(findClass(currentGuest.nodes['answer-feedback'],'verdict-wrong'));
+ assert.ok(findClass(currentGuest.nodes.options.children[correctIndex],'verdict-correct'));
+ assert.ok(findClass(currentGuest.nodes.options.children[a],hostCorrect?'verdict-correct':'verdict-wrong'));
+ assert.ok(findClass(currentGuest.nodes.options.children[b],'verdict-wrong'));
+ assert.ok(findClass(currentGuest.nodes.options.children[a],'rival-tag'));
+ assert.ok(findClass(currentGuest.nodes.options.children[b],'self-tag'));
+ assert.equal(host.nodes.coins.textContent,'640');
+ assert.equal(currentGuest.nodes.coins.textContent,'0');
+ assert.ok(findClass(host.nodes.p0,hostCorrect?'pose-correct':'pose-wrong'));assert.ok(findClass(host.nodes.p0,hostCorrect?'answer-sparks':'answer-miss'));assert.ok(findClass(host.nodes.p1,'pose-wrong'));assert.ok(findClass(currentGuest.nodes.p0,'pose-wrong'));assert.ok(findClass(currentGuest.nodes.p1,hostCorrect?'pose-correct':'pose-wrong'));
  await time(3001,host,currentGuest);
 }
 assert.equal(host.nodes.result.hidden,false);assert.equal(currentGuest.nodes.result.hidden,false);
@@ -141,5 +163,30 @@ console.log('PASS: 同裝置再挑戰，不重複抽題，直接顯示題目');
 await time(10001,solo);
 assert.ok(findClass(solo.nodes.p0,'pose-timeout'));
 assert.ok(findClass(solo.nodes.p0,'answer-miss'));
+assert.ok(findClass(solo.nodes['answer-feedback'],'verdict-timeout'));
 solo.click('quit');assert.equal(solo.nodes.coins.textContent,'40');
 console.log('PASS: 超時角色動作與提前離場不扣香蕉幣');
+
+
+const defeatStorage=makeStorage();
+defeatStorage.setItem(walletKey,JSON.stringify({balance:800,wins:0,history:[],transactions:{}}));
+const defeat=await client(defeatStorage);defeat.click('bot');
+for(let i=0;i<8;i++){
+ await time(100,defeat);
+ const prompt=defeat.nodes['question-body'].textContent,correct=QUESTIONS.find(q=>q.prompt===prompt).answer;
+ if(i%2===0){
+  defeat.nodes.options.children.find(b=>b.children[1].textContent!==correct).onclick();
+  await time(8000,defeat);
+  assert.ok(findClass(defeat.nodes['answer-feedback'],'verdict-wrong'));
+ }else{
+  await time(10001,defeat);
+  assert.ok(findClass(defeat.nodes['answer-feedback'],'verdict-timeout'));
+ }
+ assert.equal(defeat.nodes.coins.textContent,'800');
+ await time(3001,defeat);
+}
+assert.equal(defeat.nodes.result.hidden,false);
+const defeatWallet=JSON.parse(defeatStorage.getItem(walletKey));assert.equal(defeatWallet.balance,800);
+assert.equal(defeatWallet.history[0].fee,0);assert.equal(defeatWallet.history[0].reward,0);
+const reloadedDefeat=await client(defeatStorage,defeat.sessionStorage);assert.equal(reloadedDefeat.nodes.coins.textContent,'800');
+console.log('PASS: 800 香蕉幣起始，四題答錯＋四題超時、完整落敗／平手、重新整理均不扣款');
