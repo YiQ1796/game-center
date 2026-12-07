@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Phaser 雲端開發驗證</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111928;color:#e9f0ff;font:16px system-ui,sans-serif}main{max-width:960px;margin:auto;padding:16px}h1{font-size:clamp(22px,4vw,32px);margin:5px 0}p{color:#aab8d1;line-height:1.5}#game{width:100%;aspect-ratio:16/9;overflow:hidden;background:#203047;border:1px solid #3e536d;border-radius:12px;touch-action:none}#game canvas{display:block}#status{min-height:28px;font-variant-numeric:tabular-nums;color:#99e9cf}.controls{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;touch-action:none}button{background:#294361;color:#fff;border:1px solid #496985;border-radius:10px;padding:12px 16px;font:inherit;touch-action:none;user-select:none;min-height:48px}button:active{background:#426f98}.note{font-size:13px}
+</style>
+</head>
+<body>
+<main>
+<h1>Phaser 雲端遊戲驗證</h1>
+<p>獨立技術測試｜非《星紋旅人》正式版本｜引擎 3.90.0</p>
+<div id="game" aria-label="遊戲測試畫面"></div>
+<p id="status" role="status">正在載入 Phaser…</p>
+<div class="controls">
+<button data-dir="left" aria-label="向左">←</button><button data-dir="up" aria-label="向上">↑</button><button data-dir="down" aria-label="向下">↓</button><button data-dir="right" aria-label="向右">→</button><button id="attack">攻擊</button><button id="reset">重置</button>
+</div>
+<p class="note">操作：方向鍵／WASD 或按住畫面按鍵移動；空白鍵或攻擊按鈕攻擊。青色為玩家、橘色為目標、灰色為障礙物。圖形只用於引擎驗證，不是正式美術。</p>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/phaser@3.90.0/dist/phaser.min.js" integrity="sha384-AvQiDMZAVLda3VtAoU5MCfBz8pzXhteb2CiUJeKBmPlWzpXj1uJ96Km11+YuFNu/" crossorigin="anonymous"></script>
+<script src="./game.js"></script>
+</body>
+</html>
