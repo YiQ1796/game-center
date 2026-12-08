@@ -1,5 +1,5 @@
-import {BUILD,COLORS,COLOR_NAMES,LABELS,REACTIONS,DEFAULT_RULES} from './engine.mjs';
-import {Room} from './room.mjs';
+import {BUILD,COLORS,COLOR_NAMES,LABELS,REACTIONS,DEFAULT_RULES} from './engine.mjs?v=101';
+import {Room} from './room.mjs?v=101';
 const $=id=>document.getElementById(id);
 const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
 const img=()=>{const n=el('img');n.src='../one-a-two-b/sanmao-full-body.webp';n.alt='';n.draggable=false;return n;};
@@ -34,7 +34,7 @@ function card(c,interactive=false,legal=false){
 const me=()=>view?.players.find(x=>x.id===room.id);
 const myTurn=()=>view?.phase==='play'&&view.players[view.turn]?.id===room.id&&(room.mode!=='guest'||room.connected);
 function playerAvatar(){const a=el('div','avatar');a.append(img());return a;}
-function renderSeats(v){const root=$('seats-list');root.replaceChildren();if(!v)return;
+function renderSeats(v){const root=$('seats-list');root.replaceChildren();$('start').hidden=room.mode!=='host';$('start').disabled=!room.connected;if(!v)return;
   v.players.forEach((p,i)=>{const n=el('div','seat '+(!p.bot?'human':'')+(p.id===room.id?' self':'')+(!p.online?' offline':''));n.append(playerAvatar(),el('strong','',p.name),el('small','',p.id===room.id?'你 · '+(i===0?'房主':'玩家'):p.bot?'AI 補位':p.online?'真人已入座':'離線 · AI 可接手'),el('small','',i===0?'房主座位':'座位 '+(i+1)));root.append(n);});
   $('start').hidden=room.mode!=='host';$('start').disabled=!room.connected;
 }

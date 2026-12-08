@@ -21,7 +21,7 @@ const expected = new Map([
   ['mystery-duo', 'https://yiq1796.github.io/game-center/mystery-duo/'],
   ['orchard-survival', 'https://yiq1796.github.io/game-center/orchard-survival/'],
   ['knowledge-arena', 'https://yiq1796.github.io/game-center/knowledge-arena/?v=130.1'],
-  ['banana-color', 'https://yiq1796.github.io/game-center/banana-color/?v=100'],
+  ['banana-color', 'https://yiq1796.github.io/game-center/banana-color/?v=101'],
 ]);
 assert.equal(games.length, expected.size, 'Expected one card per game');
 const approvedGames = new Set(['big-two', 'rummikub', 'one-a-two-b']);
@@ -73,7 +73,7 @@ for (const game of games) {
     assert.equal(game.status, 'beta');
     assert.equal(game.image, 'one-a-two-b/sanmao-full-body.webp');
     assert.ok(existsSync(resolve(root,game.image)), 'Missing original monkey portrait');
-    assert.match(read('banana-color/index.html'), /BC-R1\.0\.0/);
+    assert.match(read('banana-color/index.html'), /BC-R1\.0\.1/);
     for (const file of ['app.mjs','engine.mjs','room.mjs','smoke.mjs']) execFileSync(process.execPath,['--check',resolve(root,'banana-color',file)]);
   } else if (game.id === 'stack-battle') {
     assert.equal(game.status, 'beta');
@@ -89,7 +89,7 @@ for (const game of games) {
 }
 assert.match(html, /猴三毛遊戲中心/);
 assert.match(html, /https:\/\/yiq1796\.github\.io\/game-center\//);
-assert.match(html, /V0\.19\.0/);
+assert.match(html, /V0\.19\.1/);
 assert.ok(!html.includes('utm_source='), 'Do not include tracking parameters');
 const styleSource = read('assets/site.css');
 const uiSource = read('assets/site.js');

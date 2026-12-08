@@ -99,7 +99,7 @@ window.SANMAO_GAMES = Object.freeze([
     image: 'one-a-two-b/sanmao-full-body.webp',
     imageAlt: '猴三毛，果園卡牌俱樂部',
     status: 'beta',
-    url: 'https://yiq1796.github.io/game-center/banana-color/?v=100'
+    url: 'https://yiq1796.github.io/game-center/banana-color/?v=101'
   })
 ]);
 
