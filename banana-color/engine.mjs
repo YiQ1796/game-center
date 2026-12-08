@@ -1,5 +1,5 @@
 /** 蕉色接力 R1：純遊戲規則，沒有 DOM、儲存或網路副作用。 */
-export const BUILD = 'BC-R1.0.1';
+export const BUILD = 'BC-R1.0.2';
 export const COLORS = ['papaya','banana','leaf','river'];
 export const COLOR_NAMES = {papaya:'木瓜紅',banana:'香蕉黃',leaf:'嫩葉綠',river:'溪水藍',wild:'彩虹'};
 export const LABELS = {number:'數字',draw2:'蕉雨 +2',reverse:'掉頭',skip:'打盹',shield:'蕉盾',wild:'彩虹果',draw4:'果籃 +4'};

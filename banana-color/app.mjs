@@ -1,5 +1,5 @@
-import {BUILD,COLORS,COLOR_NAMES,LABELS,REACTIONS,DEFAULT_RULES} from './engine.mjs?v=101';
-import {Room} from './room.mjs?v=101';
+import {BUILD,COLORS,COLOR_NAMES,LABELS,REACTIONS,DEFAULT_RULES} from './engine.mjs?v=102';
+import {Room} from './room.mjs?v=102';
 const $=id=>document.getElementById(id);
 const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
 const img=()=>{const n=el('img');n.src='../one-a-two-b/sanmao-full-body.webp';n.alt='';n.draggable=false;return n;};

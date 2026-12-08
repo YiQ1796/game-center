@@ -1,8 +1,5 @@
-import {BUILD,DEFAULT_RULES,newState,startRound,applyAction,chooseBotAction,viewFor} from './engine.mjs?v=101';
+import {BUILD,DEFAULT_RULES,newState,startRound,applyAction,chooseBotAction,viewFor} from './engine.mjs?v=102';
 const NS='sanmao-banana-r1-';
-const RELAY_NS='sanmao-banana-relay-r1';
-// Reuse the game centre's existing encrypted public-test relay implementation.
-const relayModule=()=>import('../knowledge-arena/relay-transport.mjs');
 const STORE='sanmao-banana-session-r1';
 const BOT_NAMES=['香蕉阿呆','暴走小胖','神偷尾巴','瞌睡猴','蕉界軍師','果園霸王','超級毛球','微笑蕉蕉','樹洞大師'];
 const uid=()=>crypto.randomUUID?.()||Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
@@ -14,7 +11,7 @@ const bot=(i)=>({id:'bot-'+i,name:BOT_NAMES[i%9],bot:true,online:true,wins:0,sco
 const person=(id,name)=>({id,name:String(name||'新手猴').trim().slice(0,14)||'新手猴',bot:false,online:true,wins:0,score:0});
 export class Room {
   constructor({onView,onStatus,onError}){
-    this.onView=onView;this.onStatus=onStatus;this.onError=onError;this.mode=null;this.state=null;this.peer=null;this.conn=null;this.links=new Map();this.tokens={};this.lastReact={};this.botTimer=null;this.clockTimer=setInterval(()=>this.tick(),250);this.view=null;this.connected=false;this.generation=0;this.relayHost=null;this.relayReady=false;this.peerReady=false;this.joinTimer=null;
+    this.onView=onView;this.onStatus=onStatus;this.onError=onError;this.mode=null;this.state=null;this.peer=null;this.conn=null;this.links=new Map();this.tokens={};this.lastReact={};this.botTimer=null;this.clockTimer=setInterval(()=>this.tick(),250);this.view=null;this.connected=false;this.generation=0;this.peerReady=false;this.joinTimer=null;
   }
   config(name,rules,mode,code=null){
     this.reset(false);this.mode=mode;this.name=person('',name).name;this.id=uid();this.token=uid();this.code=code;this.rules=rulesFor(rules);
@@ -28,24 +25,17 @@ export class Room {
     this.state=newState([person(this.id,this.name),...Array.from({length:this.rules.seats-1},(_,i)=>bot(i))],this.rules);this.tokens[this.id]=this.token;this.openHost();
   }
   openHost(){
-    const generation=++this.generation;
+    ++this.generation;
     this.onStatus('正在建立好友房…');this.publish();
-    if(typeof document!=='undefined'){
-      relayModule().then(({createRelayHost})=>createRelayHost(this.code,c=>{
-        if(this.mode==='host'&&this.generation===generation)this.accept(c);else c.close();
-      },()=>{},RELAY_NS)).then(relay=>{
-        if(this.generation!==generation||this.mode!=='host'){relay.close();return;}
-        this.relayHost=relay;this.relayReady=true;this.connected=true;this.onStatus('房間 '+this.code+' 已建立（直連／加密 WSS 備援）');this.publish();
-      }).catch(()=>{if(this.generation===generation&&!this.peerReady)this.onStatus('加密中繼未連接，等待 WebRTC 直連…');});
-    }
-    if(!window.Peer){this.onStatus('WebRTC 元件未載入，等待加密 WSS 中繼…');return;}
-
+    if(!window.Peer){this.onStatus('WebRTC 元件未載入');this.onError('連線元件尚未載入，請重新整理；單人仍可玩。');return;}
     let peer;try{peer=new Peer(NS+this.code,{debug:0});}catch(e){this.onError('無法啟動連線：'+e.message);return;}
     this.peer=peer;
-    peer.on('open',()=>{if(this.peer!==peer)return;this.peerReady=true;this.connected=true;this.onStatus('房間 '+this.code+' 已建立，可邀請好友');this.publish();});
+    clearTimeout(this.joinTimer);
+    this.joinTimer=setTimeout(()=>{if(this.peer===peer&&!this.connected){this.onStatus('建立房間逾時，請重新連線。');this.onError('WebRTC 訊號服務未回應。');try{peer.destroy();}catch{}}},14000);
+    peer.on('open',()=>{if(this.peer!==peer)return;clearTimeout(this.joinTimer);this.peerReady=true;this.connected=true;this.onStatus('房間 '+this.code+' 已建立，可邀請好友');this.publish();});
     peer.on('connection',c=>{if(this.peer===peer&&this.state)this.accept(c);else c.close();});
-    peer.on('disconnected',()=>{if(this.peer!==peer)return;this.peerReady=false;this.connected=this.relayReady;this.onStatus(this.relayReady?'WebRTC 中斷，加密 WSS 中繼仍可用':'房主與配對服務暫時中斷，正在重連…');try{peer.reconnect();}catch{}});
-    peer.on('error',e=>{if(this.peer!==peer||this.relayReady)return;this.onError('連線服務：'+(e.type==='unavailable-id'?'房號已使用或舊連線尚未釋放，請稍候再重連':e.type||e.message));});
+    peer.on('disconnected',()=>{if(this.peer!==peer)return;this.peerReady=false;this.connected=false;this.onStatus('房主與配對服務暫時中斷，正在重連…');try{peer.reconnect();}catch{}});
+    peer.on('error',e=>{if(this.peer!==peer)return;clearTimeout(this.joinTimer);this.onError('連線服務：'+(e.type==='unavailable-id'?'房號已使用或舊連線尚未釋放，請稍候再重連':e.type||e.message));});
   }
   join(name,code){
     if(!/^\d{6}$/.test(code))return this.onError('請輸入 6 位數房號');
@@ -54,18 +44,7 @@ export class Room {
   openGuest(){
     const generation=++this.generation;
     this.onStatus('正在加入房間 '+this.code+'…');
-    if(typeof document==='undefined'){this.openGuestPeer(generation);return;}
-    this.onStatus('優先嘗試加密 WSS 中繼…');
-    relayModule().then(({connectRelayGuest})=>connectRelayGuest(this.code,{
-      onMessage:m=>{if(this.generation===generation)this.handleGuestMessage(m);}
-    },RELAY_NS)).then(c=>{
-      if(this.generation!==generation||this.mode!=='guest'){c.close();return;}
-      this.conn=c;c.on('close',()=>this.guestLost(c));this.hello(c);
-    }).catch(()=>{
-      if(this.generation===generation&&this.mode==='guest'){
-        this.onStatus('加密中繼不可用，改試 WebRTC 直連…');this.openGuestPeer(generation);
-      }
-    });
+    this.openGuestPeer(generation);
   }
   hello(c){
     if(this.conn!==c)return;
@@ -87,7 +66,7 @@ export class Room {
     if(m.type==='closed'){this.connected=false;this.onStatus('房主已結束房間');this.onError('房主已結束房間，請回大廳。');}
   }
   openGuestPeer(generation){
-    if(!window.Peer){this.onError('兩種連線方式皆未能啟動，請重新連線。');this.onStatus('好友連線不可用');return;}
+    if(!window.Peer){this.onError('WebRTC 元件未能啟動，請重新連線。');this.onStatus('好友連線不可用');return;}
     let peer;try{peer=new Peer(undefined,{debug:0});}catch(e){return this.onError(e.message);}
     this.peer=peer;
     clearTimeout(this.joinTimer);
@@ -179,7 +158,7 @@ export class Room {
   }
   reconnect(){
     if(!['host','guest'].includes(this.mode))return;
-    this.generation++;clearTimeout(this.joinTimer);const old=this.peer,oldConn=this.conn;this.peer=null;this.conn=null;try{oldConn?.close();}catch{}try{this.relayHost?.close();}catch{}this.relayHost=null;this.relayReady=this.peerReady=false;for(const c of this.links.values())try{c.close();}catch{}this.links.clear();try{old?.destroy();}catch{}
+    this.generation++;clearTimeout(this.joinTimer);const old=this.peer,oldConn=this.conn;this.peer=null;this.conn=null;try{oldConn?.close();}catch{}this.peerReady=false;for(const c of this.links.values())try{c.close();}catch{}this.links.clear();try{old?.destroy();}catch{}
     this.connected=false;
     if(this.mode==='host'){for(const p of this.state.players)if(!p.bot&&p.id!==this.id){p.online=false;p.offlineAt=Date.now();}this.openHost();}
     else this.openGuest();
@@ -188,7 +167,7 @@ export class Room {
     this.generation++;clearTimeout(this.joinTimer);this.joinTimer=null;
     if(this.botTimer){clearTimeout(this.botTimer);this.botTimer=null;}
     for(const c of this.links.values())try{if(c.open)c.send({type:'closed'});c.close();}catch{}
-    this.links.clear();const peer=this.peer,conn=this.conn;this.peer=null;this.conn=null;try{conn?.close();}catch{}try{this.relayHost?.close();}catch{}this.relayHost=null;this.relayReady=this.peerReady=false;try{peer?.destroy();}catch{}
+    this.links.clear();const peer=this.peer,conn=this.conn;this.peer=null;this.conn=null;try{conn?.close();}catch{}this.peerReady=false;try{peer?.destroy();}catch{}
     this.state=null;this.view=null;this.connected=false;this.mode=null;this.tokens={};this.lastReact={};if(erase)clear();
   }
 }
