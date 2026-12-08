@@ -7,9 +7,9 @@ import {resolve,join,extname,sep} from 'node:path';
 import {createServer} from 'node:http';
 import {setTimeout as delay} from 'node:timers/promises';
 const root=resolve(import.meta.dirname,'..');
-const mime={'.html':'text/html; charset=utf-8','.mjs':'text/javascript','.css':'text/css','.webp':'image/webp','.ico':'image/x-icon'};
+const mime={'.html':'text/html; charset=utf-8','.mjs':'text/javascript','.js':'text/javascript','.svg':'image/svg+xml','.css':'text/css','.webp':'image/webp','.ico':'image/x-icon'};
 const server=createServer(async(req,res)=>{try{
-  const u=new URL(req.url,'http://localhost');const file=resolve(root,'.'+u.pathname);
+  const u=new URL(req.url,'http://localhost');const file=resolve(root,'.'+(u.pathname.endsWith('/')?u.pathname+'index.html':u.pathname));
   if(!file.startsWith(root+sep))throw Error('bad path');
   res.setHeader('Content-Type',mime[extname(file)]||'application/octet-stream');res.end(await readFile(file));
 }catch{res.writeHead(404).end();}});
@@ -26,15 +26,36 @@ try{
   const call=(method,params={})=>new Promise((r,j)=>{const id=++seq;pending.set(id,{resolve:r,reject:j});ws.send(JSON.stringify({id,method,params}));});
   const evaluate=async expression=>{const r=await call('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true,userGesture:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;};
   await call('Runtime.enable');await call('Page.enable');await call('Network.enable');await call('Network.setBlockedURLs',{urls:['https://cdn.jsdelivr.net/*']});
-  const address='http://127.0.0.1:'+server.address().port+'/banana-color/index.html';
+  const origin='http://127.0.0.1:'+server.address().port;
+  const address=origin+'/banana-color/index.html';
   for(const [width,height] of [[1440,900],[390,844],[844,390]]){
     await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<500});
+    await call('Page.navigate',{url:origin+(width===1440?'/mystery-duo/index.html':'/index.html')});
+    let centerReady=false;
+    for(let i=0;i<100;i++){try{if(await evaluate("!!document.querySelector('.game-banana-color img')")){centerReady=true;break}}catch{}await delay(100);}
+    assert.ok(centerReady,'Game center or retired link did not load');
+    assert.equal(await evaluate(`(async()=>{
+      const image=document.querySelector('.game-banana-color img');
+      image.loading='eager';await image.decode();
+      if(image.naturalWidth!==540||image.naturalHeight!==820)throw Error('Incorrect cover');
+      if(document.querySelector('.game-mystery-duo'))throw Error('Retired game is still listed');
+      const search=document.getElementById('game-search');
+      search.value='午夜奇物館';search.dispatchEvent(new Event('input'));
+      if(document.querySelector('.game-card'))throw Error('Retired game found by search');
+      return 'PASS';
+    })()`),'PASS');
+    console.log('PASS: game center artwork and retired game '+width);
     const {identifier}=await call('Page.addScriptToEvaluateOnNewDocument',{source:'sessionStorage.clear();'});
     await call('Page.navigate',{url:address+'?qa='+width});
     let ready=false;for(let i=0;i<100;i++){try{if(await evaluate("document.getElementById('seats')?.options.length===9")){ready=true;break}}catch{}await delay(100);}
     assert.ok(ready,'app not initialized '+JSON.stringify(exceptions));await call('Page.removeScriptToEvaluateOnNewDocument',{identifier});
     const result=await evaluate(`(async()=>{
       const $=id=>document.getElementById(id);const assert=(ok,msg)=>{if(!ok)throw Error(msg);};
+      const hero=document.querySelector('.hero-illustration');
+      await hero.decode();
+      assert(hero.naturalWidth===830&&hero.naturalHeight===570,'game-specific hero artwork missing');
+      assert(hero.getBoundingClientRect().width>0&&!document.querySelector('.hero-card'),'old or hidden hero artwork');
+      assert(document.documentElement.scrollWidth<=innerWidth+1,'lobby overflow');
       $('solo').click();assert(!$('game').hidden,'game not opened');
       assert($('hand').children.length===7,'wrong initial cards');
       assert($('opponents').children.length===3,'wrong AI seats');

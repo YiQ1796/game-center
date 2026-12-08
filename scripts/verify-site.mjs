@@ -18,10 +18,9 @@ const expected = new Map([
   ['aqua-world', 'https://yiq1796.github.io/game-center/aqua-world/'],
   ['one-a-two-b', 'https://yiq1796.github.io/game-center/one-a-two-b/'],
   ['stack-battle', 'https://yiq1796.github.io/game-center/stack-battle/'],
-  ['mystery-duo', 'https://yiq1796.github.io/game-center/mystery-duo/'],
   ['orchard-survival', 'https://yiq1796.github.io/game-center/orchard-survival/'],
   ['knowledge-arena', 'https://yiq1796.github.io/game-center/knowledge-arena/?v=130.1'],
-  ['banana-color', 'https://yiq1796.github.io/game-center/banana-color/?v=102'],
+  ['banana-color', 'https://yiq1796.github.io/game-center/banana-color/?v=103'],
 ]);
 assert.equal(games.length, expected.size, 'Expected one card per game');
 const approvedGames = new Set(['big-two', 'rummikub', 'one-a-two-b']);
@@ -31,19 +30,12 @@ for (const game of games) {
 assert.equal(games.find(game => game.id === 'aqua-world').status, 'beta', 'Aquarium remains a trial');
 assert.equal(new Set(games.map(game => game.id)).size, expected.size, 'Game IDs must be unique');
 for (const game of games) {
-  assert.equal(game.id === 'mystery-duo' ? game.url.replace(/\?v=200$/, '') : game.url, expected.get(game.id), `Incorrect game link: ${game.id}`);
+  assert.equal(game.url, expected.get(game.id), `Incorrect game link: ${game.id}`);
   assert.ok(game.url.startsWith('https://yiq1796.github.io/'), 'Only approved game domains allowed');
   if (game.visualType === 'rummikub-illustration') {
     assert.equal(game.id, 'rummikub', 'Only Rummikub should use DOM tile artwork');
     assert.equal(game.status, 'available', 'Rummikub passed user acceptance');
     assert.ok(existsSync(resolve(root, 'assets/hero-clubhouse.webp')), 'Missing full-size approved monkey artwork');
-  } else if (game.id === 'mystery-duo') {
-    assert.equal(game.visualType, 'mystery-cabinet');
-    assert.ok(existsSync(resolve(root,'mystery-duo/index.html')));
-    assert.match(read('mystery-duo/index.html'), /id="game-canvas"/);
-    assert.match(read('mystery-duo/index.html'), /v2\.js\?v=200/);
-    for(const file of ['engine.js','art.js','v2.js']) assert.ok(existsSync(resolve(root,'mystery-duo',file)), `Missing V2 game component: ${file}`);
-    assert.ok(read('assets/site.js').includes("game.visualType === 'mystery-cabinet'"));
   } else if (game.id === 'aqua-world') {
     assert.equal(game.image, 'assets/aqua-world-sanmao-cover-v1.webp');
     assert.match(game.imageAlt, /猴三毛/);
@@ -71,9 +63,12 @@ for (const game of games) {
     for(const file of ['app.mjs','audio-director.mjs','audio/cue-timing.mjs','mobile-viewport.mjs','series-stats.mjs','question-corrections-110.mjs','result-summary.mjs','core.mjs','reactions.mjs','avatar-motion.mjs','reaction-art.mjs','taunt-effects.mjs','taunt-props.mjs','victory-effects.mjs','arena-questions-120.mjs','arena-question-data-120.mjs','arena-questions-110.mjs','arena-question-data-110.mjs','question-families.mjs','arena-questions-090.mjs','arena-question-data-090.mjs','skins.mjs','questions.mjs','question-bank.mjs','question-data.mjs','expanded-questions.mjs','expanded-question-data.mjs','peer-room.mjs','relay-transport.mjs']) execFileSync(process.execPath,['--check',resolve(root,'knowledge-arena',file)]);
   } else if (game.id === 'banana-color') {
     assert.equal(game.status, 'beta');
-    assert.equal(game.image, 'one-a-two-b/sanmao-full-body.webp');
-    assert.ok(existsSync(resolve(root,game.image)), 'Missing original monkey portrait');
-    assert.match(read('banana-color/index.html'), /BC-R1\.0\.2/);
+    assert.equal(game.image, 'banana-color/art/banana-cover-v103.svg');
+    assert.match(read(game.image), /viewBox="0 0 540 820"/);
+    assert.match(read('banana-color/art/banana-hero-v103.svg'), /viewBox="0 0 830 570"/);
+    assert.match(read('banana-color/index.html'), /class="hero-illustration" src="\.\/art\/banana-hero-v103\.svg"/);
+    assert.match(read('banana-color/index.html'), /BC-R1\.0\.2 · 美術 103/);
+    assert.ok(!read('banana-color/index.html').includes('class="hero-card'), 'Old hero artwork remains');
     for (const file of ['app.mjs','engine.mjs','room.mjs','smoke.mjs']) execFileSync(process.execPath,['--check',resolve(root,'banana-color',file)]);
   } else if (game.id === 'stack-battle') {
     assert.equal(game.status, 'beta');
@@ -89,10 +84,15 @@ for (const game of games) {
 }
 assert.match(html, /猴三毛遊戲中心/);
 assert.match(html, /https:\/\/yiq1796\.github\.io\/game-center\//);
-assert.match(html, /V0\.19\.2/);
+assert.match(html, /V0\.19\.3/);
+assert.ok(!games.some(game => game.id === 'mystery-duo'), 'Retired game must not be listed');
+assert.ok(!html.includes('午夜奇物館'), 'Retired game must not be advertised');
+assert.match(read('mystery-duo/index.html'), /http-equiv="refresh" content="0;url=\.\.\/#games"/);
 assert.ok(!html.includes('utm_source='), 'Do not include tracking parameters');
 const styleSource = read('assets/site.css');
 const uiSource = read('assets/site.js');
+assert.ok(!uiSource.includes('mystery-cabinet'), 'Retired game renderer must be removed');
+assert.ok(!styleSource.includes('.mystery-showcase'), 'Retired game cover styles must be removed');
 assert.ok(uiSource.includes("game.status === 'beta' ? '進入測試版 →' : '立即進入 →'"), 'Card buttons must follow approved game status');
 assert.ok(styleSource.includes('.rummikub-showcase'), 'Rummikub illustration styles missing');
 assert.ok(styleSource.includes('.game-stack-battle'), 'Block Party cover layout missing');

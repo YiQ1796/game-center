@@ -73,15 +73,6 @@ window.SANMAO_GAMES = Object.freeze([
     url: 'https://yiq1796.github.io/game-center/orchard-survival/'
   }),
   Object.freeze({
-    id: 'mystery-duo',
-    name: '午夜奇物館',
-    category: '12 種遊戲類型・雙人即時操作',
-    summary: '不是猜數字！十二種全新操作型挑戰，選一扇門才揭曉驚喜。同機或好友遠端雙人遊玩。',
-    visualType: 'mystery-cabinet',
-    status: 'beta',
-    url: 'https://yiq1796.github.io/game-center/mystery-duo/?v=200'
-  }),
-  Object.freeze({
     id: 'knowledge-arena',
     name: '猴三毛・腦力擂台',
     category: '限時知識競技・好友對戰',
@@ -96,10 +87,10 @@ window.SANMAO_GAMES = Object.freeze([
     name: '猴三毛・蕉色接力',
     category: '彩色卡牌・單人 AI 與 2～10 人好友對戰',
     summary: '四色果園、連續蕉雨、原創蕉盾！和好友出牌交鋒，AI 自動補位。',
-    image: 'one-a-two-b/sanmao-full-body.webp',
-    imageAlt: '猴三毛，果園卡牌俱樂部',
+    image: 'banana-color/art/banana-cover-v103.svg',
+    imageAlt: '猴三毛坐在果園牌桌前，手持四色卡牌準備出牌',
     status: 'beta',
-    url: 'https://yiq1796.github.io/game-center/banana-color/?v=102'
+    url: 'https://yiq1796.github.io/game-center/banana-color/?v=103'
   })
 ]);
 
