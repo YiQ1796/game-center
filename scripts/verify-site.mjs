@@ -102,7 +102,7 @@ for (const game of games) {
 }
 assert.match(html, /猴三毛遊戲中心/);
 assert.match(html, /https:\/\/yiq1796\.github\.io\/game-center\//);
-assert.match(html, /V0\.19\.4/);
+assert.match(html, /V0\.19\.5/);
 assert.ok(!games.some(game => game.id === 'mystery-duo'), 'Retired game must not be listed');
 assert.ok(!html.includes('午夜奇物館'), 'Retired game must not be advertised');
 assert.match(read('mystery-duo/index.html'), /http-equiv="refresh" content="0;url=\.\.\/#games"/);
