@@ -17,6 +17,7 @@ class FakePeer extends EventEmitter{
 globalThis.window={Peer:FakePeer};globalThis.Peer=FakePeer;globalThis.sessionStorage={setItem(){},getItem(){return null},removeItem(){}};
 const delay=(ms=20)=>new Promise(r=>setTimeout(r,ms));
 const make=()=>{const data={view:null,errors:[]};data.room=new Room({onView:v=>data.view=v,onStatus:()=>{},onError:e=>data.errors.push(e)});return data;};
+const oldRandom=Math.random;let rngState=7;Math.random=()=>{rngState=(1664525*rngState+1013904223)>>>0;return rngState/4294967296;};
 const host=make(),guest=make();
 try{
   host.room.host('主持猴',{seats:4,seconds:0,stack:'same',challenge:true,lastAction:true});await delay();
@@ -25,11 +26,44 @@ try{
   assert.equal(host.view.players.filter(p=>p.bot).length,2);host.room.start();await delay();
   assert.equal(host.view.hand.length,7);assert.equal(guest.view.hand.length,7);assert.notDeepEqual(host.view.hand,guest.view.hand);
   assert.equal('hands' in guest.view,false);
+  assert.deepEqual(host.view.discardPile,guest.view.discardPile);
+  // A deterministic legal number play, exchanging with an unexposed draw card if necessary.
+  let playable=host.view.hand.find(c=>c.kind==='number'&&host.view.legal.includes(c.id));
+  if(!playable){
+    const index=host.room.state.deck.findIndex(c=>c.color===host.view.color&&c.kind==='number');
+    assert.ok(index>=0,'Fixture requires a matching number in the remaining deck');
+    const hand=host.room.state.hands[host.room.id];
+    [hand[0],host.room.state.deck[index]]=[host.room.state.deck[index],hand[0]];
+    host.room.state.revision++;host.room.publish();await delay();playable=host.view.hand[0];
+  }
+  const opening=host.view.discardPile[0].id;
+  host.room.act({type:'play',card:playable.id});await delay();
+  assert.deepEqual(host.view.discardPile.map(c=>c.id),[opening,playable.id]);
+  assert.deepEqual(guest.view.discardPile,host.view.discardPile);
+  assert.equal(guest.view.hand.length,7);
+  assert.equal('deck' in guest.view,false);
   guest.room.act({type:'react',index:0});await delay();assert.match(host.view.reaction.text,/接得住/);
   const rid=guest.room.id;
   guest.room.conn.close();await delay();assert.equal(host.view.players.find(p=>p.id===rid).online,false);
-  guest.room.reconnect();await delay();assert.equal(guest.room.id,rid);assert.equal(guest.room.connected,true);assert.equal(host.view.players.find(p=>p.id===rid).online,true);assert.equal(guest.view.hand.length,7);
+  guest.room.reconnect();await delay();assert.equal(guest.room.id,rid);assert.equal(guest.room.connected,true);assert.equal(host.view.players.find(p=>p.id===rid).online,true);assert.equal(guest.view.hand.length,7);assert.deepEqual(guest.view.discardPile,host.view.discardPile);
   // 重放不合法操作不可改變手牌。
   const revision=host.view.revision;guest.room.act({type:'play',card:host.view.hand[0].id});await delay();assert.equal(host.view.revision,revision);assert.ok(guest.errors.length);
   console.log('PASS host/guest join, AI seats, private snapshots, reaction, reconnect, invalid-action rejection (mock transport)');
-}finally{host.room.reset();guest.room.reset();clearInterval(host.room.clockTimer);clearInterval(guest.room.clockTimer);}
+}finally{Math.random=oldRandom;host.room.reset();guest.room.reset();clearInterval(host.room.clockTimer);clearInterval(guest.room.clockTimer);}
+
+/** Old local single-player saves keep their cards; online peers require the new build. */
+const legacySolo=make(),restored=make();
+try{
+  legacySolo.room.solo('舊版猴',{seats:2,seconds:0,challenge:true,lastAction:true});
+  const oldState=structuredClone(legacySolo.room.state);oldState.build='BC-R1.0.2';
+  const persisted={build:'BC-R1.0.2',mode:'solo',id:legacySolo.room.id,token:legacySolo.room.token,name:legacySolo.room.name,code:null,rules:legacySolo.room.rules,state:oldState,tokens:{}};
+  sessionStorage.getItem=()=>JSON.stringify(persisted);
+  assert.equal(restored.room.resume(),true);
+  assert.equal(restored.view.build,'BC-R1.0.4');
+  assert.deepEqual(restored.view.discardPile,oldState.pile);
+  assert.deepEqual(restored.view.hand,oldState.hands[persisted.id]);
+  console.log('PASS: previous single-player save migrates without losing cards');
+}finally{
+  sessionStorage.getItem=()=>null;
+  legacySolo.room.reset();restored.room.reset();clearInterval(legacySolo.room.clockTimer);clearInterval(restored.room.clockTimer);
+}

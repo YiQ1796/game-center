@@ -20,7 +20,7 @@ const expected = new Map([
   ['stack-battle', 'https://yiq1796.github.io/game-center/stack-battle/'],
   ['orchard-survival', 'https://yiq1796.github.io/game-center/orchard-survival/'],
   ['knowledge-arena', 'https://yiq1796.github.io/game-center/knowledge-arena/?v=130.1'],
-  ['banana-color', 'https://yiq1796.github.io/game-center/banana-color/?v=103'],
+  ['banana-color', 'https://yiq1796.github.io/game-center/banana-color/?v=104'],
 ]);
 assert.equal(games.length, expected.size, 'Expected one card per game');
 const approvedGames = new Set(['big-two', 'rummikub', 'one-a-two-b']);
@@ -63,12 +63,26 @@ for (const game of games) {
     for(const file of ['app.mjs','audio-director.mjs','audio/cue-timing.mjs','mobile-viewport.mjs','series-stats.mjs','question-corrections-110.mjs','result-summary.mjs','core.mjs','reactions.mjs','avatar-motion.mjs','reaction-art.mjs','taunt-effects.mjs','taunt-props.mjs','victory-effects.mjs','arena-questions-120.mjs','arena-question-data-120.mjs','arena-questions-110.mjs','arena-question-data-110.mjs','question-families.mjs','arena-questions-090.mjs','arena-question-data-090.mjs','skins.mjs','questions.mjs','question-bank.mjs','question-data.mjs','expanded-questions.mjs','expanded-question-data.mjs','peer-room.mjs','relay-transport.mjs']) execFileSync(process.execPath,['--check',resolve(root,'knowledge-arena',file)]);
   } else if (game.id === 'banana-color') {
     assert.equal(game.status, 'beta');
-    assert.equal(game.image, 'banana-color/art/banana-cover-v103.svg');
-    assert.match(read(game.image), /viewBox="0 0 540 820"/);
-    assert.match(read('banana-color/art/banana-hero-v103.svg'), /viewBox="0 0 830 570"/);
-    assert.match(read('banana-color/index.html'), /class="hero-illustration" src="\.\/art\/banana-hero-v103\.svg"/);
-    assert.match(read('banana-color/index.html'), /BC-R1\.0\.2 · 美術 103/);
+    assert.equal(game.image, 'banana-color/art/v104/cover.webp');
+    const artDir='banana-color/art/v104/';
+    const manifest=JSON.parse(read(artDir+'manifest.json'));
+    assert.equal(manifest.build,'BC-R1.0.4');
+    const expectedArt=['cover','dealer','table','card-back',...['papaya','banana','leaf','river','wild'].map(c=>'face-'+c),...['draw2','reverse','skip','shield','wild','draw4'].map(k=>'symbol-'+k),...['forest','gold','ivory','red','blue','leaf'].map(k=>'button-'+k)];
+    assert.equal(Object.keys(manifest.assets).length,expectedArt.length);
+    for (const name of expectedArt) {
+      const file=name+'.webp',data=readFileSync(resolve(root,artDir+file));
+      assert.equal(data.subarray(0,4).toString(),'RIFF','Not a raster WebP: '+file);
+      assert.equal(data.subarray(8,12).toString(),'WEBP');
+      assert.equal(data.length,manifest.assets[file].bytes);
+      assert.ok(data.length>5000,'Artwork unexpectedly small: '+file);
+    }
+    assert.match(read('banana-color/index.html'), /class="hero-illustration" src="\.\/art\/v104\/dealer\.webp"/);
+    assert.match(read('banana-color/index.html'), /BC-R1\.0\.4 · 水彩牌桌版/);
     assert.ok(!read('banana-color/index.html').includes('class="hero-card'), 'Old hero artwork remains');
+    assert.ok(!read('banana-color/app.mjs').includes('card-footer'), 'Card bottom text must be removed');
+    assert.ok(!read('banana-color/app.mjs').includes('sanmao-full-body.webp'), 'Old generic mascot pasted on cards');
+    assert.ok(!read('banana-color/game.css').includes('.card-portrait'), 'Old card render CSS remains');
+    assert.match(read('banana-color/engine.mjs'), /discardPile:s\.pile\.map/);
     for (const file of ['app.mjs','engine.mjs','room.mjs','smoke.mjs']) execFileSync(process.execPath,['--check',resolve(root,'banana-color',file)]);
   } else if (game.id === 'stack-battle') {
     assert.equal(game.status, 'beta');
@@ -84,7 +98,7 @@ for (const game of games) {
 }
 assert.match(html, /猴三毛遊戲中心/);
 assert.match(html, /https:\/\/yiq1796\.github\.io\/game-center\//);
-assert.match(html, /V0\.19\.3/);
+assert.match(html, /V0\.19\.4/);
 assert.ok(!games.some(game => game.id === 'mystery-duo'), 'Retired game must not be listed');
 assert.ok(!html.includes('午夜奇物館'), 'Retired game must not be advertised');
 assert.match(read('mystery-duo/index.html'), /http-equiv="refresh" content="0;url=\.\.\/#games"/);

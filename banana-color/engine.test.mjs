@@ -9,7 +9,7 @@ for(const count of [2,3,4,6,10])for(const stack of ['off','same','mixed'])for(co
   for(let i=0;i<3000&&s.phase==='play';i++){
     const id=s.players[s.turn].id,a=chooseBotAction(s,id);const e=applyAction(s,id,a);
     assert.equal(e,null,JSON.stringify({e,a,pending:s.pending,drawn:s.drawnId,hand:s.hands[id]}));invariant(s);actions++;
-    const view=viewFor(s,id);assert.equal(view.hand.length,s.hands[id].length);assert.equal('hands' in view,false);assert.equal('deck' in view,false);assert.equal('illegal' in (view.pending||{}),false);
+    const view=viewFor(s,id);assert.equal(view.hand.length,s.hands[id].length);assert.equal('hands' in view,false);assert.equal('deck' in view,false);assert.equal('illegal' in (view.pending||{}),false);assert.deepEqual(view.discardPile,s.pile);assert.equal(view.discardPile.at(-1).id,view.top.id);assert.ok(view.discardPile.every(c=>!view.hand.some(h=>h.id===c.id)),'Public pile must not contain private hand cards');
   }
   assert.equal(s.phase,'result','AI game failed to finish');assert.ok(s.winner);assert.equal(s.players.reduce((a,p)=>a+p.wins,0),1);
   startRound(s);assert.equal(s.round,2);assert.equal(s.players.reduce((a,p)=>a+p.wins,0),1);invariant(s);games++;
@@ -20,3 +20,13 @@ const choose=(color,kind,value)=>pool.find(c=>c.color===color&&c.kind===kind&&(v
 s.hands.p0=[choose('papaya','draw2')];s.hands.p1=[choose('river','number',1),choose('leaf','shield')];s.pile=[choose('papaya','number',9)];s.color='papaya';s.turn=0;
 assert.equal(applyAction(s,'p0',{type:'play',card:s.hands.p0[0].id}),null);assert.equal(s.phase,'play');assert.equal(s.pending.count,2);
 assert.equal(applyAction(s,'p1',{type:'play',card:s.hands.p1[1].id}),null);assert.equal(s.phase,'result');assert.equal(s.winner,'p0');console.log('PASS shield resolves final penalty before scoring');
+
+/** When the last draw card is unavailable, only the current top stays public. */
+const recycleState=newState(players(2),{seconds:0});startRound(recycleState);
+const all=makeDeck(),top=all.find(c=>c.color==='leaf'&&c.kind==='number');
+const remaining=all.filter(c=>c.id!==top.id);
+recycleState.hands={p0:[remaining.shift()],p1:[remaining.shift()]};
+recycleState.pile=[...remaining,top];recycleState.deck=[];recycleState.color=top.color;recycleState.turn=0;
+assert.equal(applyAction(recycleState,'p0',{type:'draw'}),null);
+assert.deepEqual(viewFor(recycleState,'p1').discardPile,[top]);invariant(recycleState);
+console.log('PASS: all played cards are public, recycle retains only the top, private hands remain hidden');

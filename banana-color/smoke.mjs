@@ -37,7 +37,7 @@ try{
     assert.equal(await evaluate(`(async()=>{
       const image=document.querySelector('.game-banana-color img');
       image.loading='eager';await image.decode();
-      if(image.naturalWidth!==540||image.naturalHeight!==820)throw Error('Incorrect cover');
+      if(image.naturalWidth!==640||image.naturalHeight!==960)throw Error('Incorrect cover');
       if(document.querySelector('.game-mystery-duo'))throw Error('Retired game is still listed');
       const search=document.getElementById('game-search');
       search.value='午夜奇物館';search.dispatchEvent(new Event('input'));
@@ -45,7 +45,7 @@ try{
       return 'PASS';
     })()`),'PASS');
     console.log('PASS: game center artwork and retired game '+width);
-    const {identifier}=await call('Page.addScriptToEvaluateOnNewDocument',{source:'sessionStorage.clear();'});
+    const {identifier}=await call('Page.addScriptToEvaluateOnNewDocument',{source:'sessionStorage.clear();let rngState=2;Math.random=()=>{rngState=(1664525*rngState+1013904223)>>>0;return rngState/4294967296;};'});
     await call('Page.navigate',{url:address+'?qa='+width});
     let ready=false;for(let i=0;i<100;i++){try{if(await evaluate("document.getElementById('seats')?.options.length===9")){ready=true;break}}catch{}await delay(100);}
     assert.ok(ready,'app not initialized '+JSON.stringify(exceptions));await call('Page.removeScriptToEvaluateOnNewDocument',{identifier});
@@ -53,25 +53,49 @@ try{
       const $=id=>document.getElementById(id);const assert=(ok,msg)=>{if(!ok)throw Error(msg);};
       const hero=document.querySelector('.hero-illustration');
       await hero.decode();
-      assert(hero.naturalWidth===830&&hero.naturalHeight===570,'game-specific hero artwork missing');
+      assert(hero.naturalWidth===720&&hero.naturalHeight===900,'game-specific hero artwork missing');
       assert(hero.getBoundingClientRect().width>0&&!document.querySelector('.hero-card'),'old or hidden hero artwork');
       assert(document.documentElement.scrollWidth<=innerWidth+1,'lobby overflow');
+      const art=['cover','dealer','table','card-back',...['papaya','banana','leaf','river','wild'].map(c=>'face-'+c),...['draw2','reverse','skip','shield','wild','draw4'].map(k=>'symbol-'+k),...['forest','gold','ivory','red','blue','leaf'].map(k=>'button-'+k)];
+      await Promise.all(art.map(name=>{const i=new Image();i.src='./art/v104/'+name+'.webp';return i.decode();}));
+      assert(getComputedStyle($('host')).borderImageSource.includes('button-forest.webp'),'host must use illustrated skin');
+      assert(getComputedStyle($('solo')).borderImageSource.includes('button-gold.webp'),'solo must use illustrated skin');
+      assert(getComputedStyle($('seats')).borderImageSource.includes('button-ivory.webp'),'select must use illustrated skin');
+      assert(getComputedStyle($('audio')).borderImageSource.includes('button-forest.webp'),'header action skin missing');
       $('solo').click();assert(!$('game').hidden,'game not opened');
       assert($('hand').children.length===7,'wrong initial cards');
       assert($('opponents').children.length===3,'wrong AI seats');
       assert(document.documentElement.scrollWidth<=innerWidth+1,'page overflow');
       await Promise.all([...$('hand').querySelectorAll('img')].map(i=>i.decode()));
-      assert([...$('hand').querySelectorAll('img')].every(i=>i.naturalWidth===321),'monkey card portrait missing');
-      const first=$('hand').querySelector('.legal');if(first){first.click();if($('choice-dialog').open)$('choices').querySelector('button').click();}else $('draw').click();
+      assert([...$('hand').children].every(c=>c.querySelector('.card-face')?.naturalWidth===280&&c.querySelector('.card-index-bottom')),'painted card face missing');
+      assert(!$('hand').querySelector('.card-footer,.card-portrait,.card-mark'),'old labels or pasted portraits remain');
+      assert(getComputedStyle(document.querySelector('.table-area')).backgroundImage.includes('table.webp'),'painted table missing');
+      assert($('draw').querySelector('img').naturalWidth===320,'painted card back missing');
+      assert($('discard').children.length===1,'opening card must be on the table');
+      const opening=$('discard').firstElementChild.dataset.card;
+      const wild=$('hand').querySelector('.legal[data-color=wild]');
+      assert(wild,'seeded test requires a wild card');const played=wild.dataset.card;wild.click();
+      assert($('choice-dialog').open,'wild selection must show');
+      assert($('choices').children.length===4,'four color options expected');
+      await Promise.all([...$('choices').querySelectorAll('img')].map(i=>i.decode()));
+      assert([...$('choices').children].every(b=>b.querySelector('.choice-card-preview')?.naturalWidth===280&&getComputedStyle(b).borderImageSource.includes('/button-')),'color selection art missing');
+      $('choices').querySelector('[data-color=leaf]').click();
+      assert($('discard').children.length===2,'played card vanished instead of joining the table');
+      assert($('discard').firstElementChild.dataset.card===opening,'opening card disappeared');
+      assert($('discard').lastElementChild.dataset.card===played&&$('discard').lastElementChild.classList.contains('pile-top'),'latest card is not the top');
+      assert($('pile-count').textContent.includes('2 張'),'discard count is wrong');
       $('reactions').querySelector('button').click();assert(!$('reaction-bubble').hidden,'reaction did not show');
       assert($('reaction-bubble').textContent.includes('接得住'),'wrong reaction');
       assert(document.documentElement.scrollWidth<=innerWidth+1,'game overflow');
-      return 'PASS';
+      return [...$('discard').children].map(c=>c.dataset.card);
     })()`);
-    assert.equal(result,'PASS');console.log('PASS: Chrome '+width+'x'+height+' card artwork, solo operation, reactions, layout');
+    assert.equal(result.length,2);console.log('PASS: Chrome '+width+'x'+height+' raster artwork, skins, wild color choice, physical discard pile, reactions, layout');
     await call('Page.reload');ready=false;
     for(let i=0;i<100;i++){try{if(await evaluate("document.getElementById('game')&&!document.getElementById('game').hidden")){ready=true;break}}catch{}await delay(100);}
-    assert.ok(ready,'round did not restore on refresh');console.log('PASS: same-tab refresh restores round '+width);
+    assert.ok(ready,'round did not restore on refresh');
+    const refreshed=await evaluate("[...document.getElementById('discard').children].map(c=>c.dataset.card)");
+    assert.deepEqual(refreshed.slice(0,result.length),result,'same-tab refresh lost public discard cards');
+    console.log('PASS: same-tab refresh restores round and discard order '+width);
   }
   assert.deepEqual(exceptions,[]);
 }finally{ws?.close();chrome.kill();await closed;server.close();await rm(profile,{recursive:true,force:true});}

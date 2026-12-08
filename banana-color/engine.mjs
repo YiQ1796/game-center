@@ -1,5 +1,5 @@
 /** 蕉色接力 R1：純遊戲規則，沒有 DOM、儲存或網路副作用。 */
-export const BUILD = 'BC-R1.0.2';
+export const BUILD = 'BC-R1.0.4';
 export const COLORS = ['papaya','banana','leaf','river'];
 export const COLOR_NAMES = {papaya:'木瓜紅',banana:'香蕉黃',leaf:'嫩葉綠',river:'溪水藍',wild:'彩虹'};
 export const LABELS = {number:'數字',draw2:'蕉雨 +2',reverse:'掉頭',skip:'打盹',shield:'蕉盾',wild:'彩虹果',draw4:'果籃 +4'};
@@ -135,5 +135,5 @@ export function chooseBotAction(s,id,rng=Math.random){
 export function viewFor(s,id){
   const p=s.pending;const players=s.players.map(({id,name,bot,online,wins,score})=>({id,name,bot,online,wins,score,count:handOf(s,id).length}));
   const hand=handOf(s,id);
-  return {build:BUILD,phase:s.phase,round:s.round,rules:s.rules,revision:s.revision,players,turn:s.turn,direction:s.direction,color:s.color,pending:p?{count:p.count,challenge:p.challenge&&!p.chained,endWinner:!!p.endWinner}:null,top:pileTop(s),deckCount:s.deck.length,hand,legal:hand.filter(c=>canPlay(s,id,c)).map(c=>c.id),drawn:!!s.drawnId,shout:s.shout,armed:s.armed===id,winner:s.winner,last:s.last,log:s.log,reaction:s.reaction,deadline:s.deadline,now:Date.now()};
+  return {build:BUILD,phase:s.phase,round:s.round,rules:s.rules,revision:s.revision,players,turn:s.turn,direction:s.direction,color:s.color,pending:p?{count:p.count,challenge:p.challenge&&!p.chained,endWinner:!!p.endWinner}:null,top:pileTop(s),discardPile:s.pile.map(card=>({...card})),deckCount:s.deck.length,hand,legal:hand.filter(c=>canPlay(s,id,c)).map(c=>c.id),drawn:!!s.drawnId,shout:s.shout,armed:s.armed===id,winner:s.winner,last:s.last,log:s.log,reaction:s.reaction,deadline:s.deadline,now:Date.now()};
 }

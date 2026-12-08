@@ -1,4 +1,4 @@
-import {BUILD,DEFAULT_RULES,newState,startRound,applyAction,chooseBotAction,viewFor} from './engine.mjs?v=102';
+import {BUILD,DEFAULT_RULES,newState,startRound,applyAction,chooseBotAction,viewFor} from './engine.mjs?v=104';
 const NS='sanmao-banana-r1-';
 const STORE='sanmao-banana-session-r1';
 const BOT_NAMES=['香蕉阿呆','暴走小胖','神偷尾巴','瞌睡猴','蕉界軍師','果園霸王','超級毛球','微笑蕉蕉','樹洞大師'];
@@ -150,7 +150,13 @@ export class Room {
   }
   persist(){if(!this.mode)return;save({build:BUILD,mode:this.mode,id:this.id,token:this.token,name:this.name,code:this.code,rules:this.rules,state:this.state,tokens:this.tokens});}
   resume(){
-    const r=read();if(!r||r.build!==BUILD||!['solo','host','guest'].includes(r.mode))return false;
+    const r=read();if(!r||!['solo','host','guest'].includes(r.mode))return false;
+    // The state shape is unchanged. Keep existing local solo rounds while
+    // requiring matching builds for online rooms, so public piles stay synced.
+    if(r.build!==BUILD){
+      if(r.mode!=='solo'||r.build!=='BC-R1.0.2'||!r.state)return false;
+      r.build=BUILD;r.state.build=BUILD;
+    }
     Object.assign(this,r);this.connected=r.mode==='solo';
     if(r.state){for(const p of r.state.players)if(!p.bot&&p.id!==r.id){p.online=false;p.offlineAt=Date.now();}if(this.state.phase==='play'&&this.state.rules.seconds)this.state.deadline=Date.now()+this.state.rules.seconds*1000;this.publish();}
     if(r.mode==='host')this.openHost();else if(r.mode==='guest')this.openGuest();else this.onStatus('已恢復單人對局');

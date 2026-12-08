@@ -59,6 +59,6 @@
 /* 蕉色接力：專屬果園牌桌美術，維持全站共用入口與響應式卡片。 */
 .game-banana-color{background:linear-gradient(135deg,#f8e9c1,#dce6bd);border-color:#dfd2a3}
 .game-banana-color .game-card-visual{background:#ecd39a}
-.game-banana-color .game-illustration{object-fit:cover;object-position:center}
-.game-banana-color h3{white-space:normal;font-size:clamp(23px,2.1vw,32px)}
+.game-banana-color .game-illustration{object-fit:cover;object-position:center 45%}
+.game-banana-color h3{white-space:normal;text-wrap:balance;font-size:clamp(23px,2.1vw,32px)}
 @media(min-width:561px) and (max-width:890px){.game-banana-color .game-illustration{object-fit:contain}}

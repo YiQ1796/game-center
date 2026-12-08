@@ -1,8 +1,10 @@
-import {BUILD,COLORS,COLOR_NAMES,LABELS,REACTIONS,DEFAULT_RULES} from './engine.mjs?v=102';
-import {Room} from './room.mjs?v=102';
+import {BUILD,COLORS,COLOR_NAMES,LABELS,REACTIONS,DEFAULT_RULES} from './engine.mjs?v=104';
+import {Room} from './room.mjs?v=104';
 const $=id=>document.getElementById(id);
 const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
-const img=()=>{const n=el('img');n.src='../one-a-two-b/sanmao-full-body.webp';n.alt='';n.draggable=false;return n;};
+const ART='./art/v104/';
+const artImage=(file,className='')=>{const n=el('img',className);n.src=ART+file;n.alt='';n.draggable=false;return n;};
+const img=()=>artImage('dealer.webp');
 const randomName=()=>['疾風的','貪吃的','不服輸的','迷糊的','閃閃的','暴走的'][Math.floor(Math.random()*6)]+['蕉哥','毛球','小猴','果王','阿呆','尾巴'][Math.floor(Math.random()*6)];
 const get=(key,other)=>{try{return JSON.parse(localStorage.getItem(key)||'null')??other}catch{return other}};
 const put=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
@@ -19,15 +21,20 @@ function sound(type='card'){
 const screens=['lobby','room','game','result'];
 function screen(id){for(const s of screens)setHidden(s,s!==id);}
 const cardSymbol=c=>c.kind==='number'?String(c.value):({draw2:'+2',draw4:'+4',reverse:'↶',skip:'Ⅱ',shield:'◇',wild:'✦'})[c.kind];
-const colorIcon={papaya:'✿',banana:'🍌',leaf:'❧',river:'≈',wild:'✦'};
 function card(c,interactive=false,legal=false){
   const n=el(interactive?'button':'div','playing-card'+(legal?' legal':''));
-  n.dataset.color=c.color;n.dataset.card=c.id;
+  n.dataset.color=c.color;n.dataset.card=c.id;n.dataset.kind=c.kind;
   const label=COLOR_NAMES[c.color]+' '+(c.kind==='number'?c.value:LABELS[c.kind]);
-  n.setAttribute('aria-label',label);n.title=label;
-  const index=el('span','card-index',cardSymbol(c)),mark=el('span','card-mark',colorIcon[c.color]),symbol=el('span','card-symbol'+(c.kind!=='number'?' special':''),cardSymbol(c));
-  const portrait=img();portrait.className='card-portrait';
-  n.append(index,mark,portrait,symbol,el('span','card-footer',c.kind==='number'?COLOR_NAMES[c.color]:LABELS[c.kind]));
+  n.setAttribute('aria-label',label);n.title=label;if(!interactive)n.setAttribute('role','img');
+  const symbol=cardSymbol(c);
+  n.append(artImage('face-'+c.color+'.webp','card-face'),
+    el('span','card-index',symbol),el('span','card-index card-index-bottom',symbol));
+  if(c.kind==='number'){
+    n.append(el('span','card-symbol',symbol));
+  }else{
+    n.append(artImage('symbol-'+c.kind+'.webp','card-special-icon'));
+    if(c.kind==='draw2'||c.kind==='draw4')n.append(el('span','card-penalty',symbol));
+  }
   if(interactive){n.disabled=!legal;n.addEventListener('click',()=>selectCard(c));}
   return n;
 }
@@ -60,13 +67,33 @@ function renderHand(v){
   for(const c of sorted)root.append(card(c,true,myTurn()&&v.legal.includes(c.id)));
   root.scrollLeft=old;
 }
+// The host is the only source of truth. Preserve public discard cards in order;
+// append only newly played cards, rebuilding when the deck has been recycled.
+function renderDiscard(v){
+  const root=$('discard'),cards=v.discardPile||[v.top].filter(Boolean);
+  const signature=v.round+':'+cards.map(c=>c.id).join(',');
+  if(root.dataset.signature===signature)return;
+  const previous=[...root.children];
+  const appendOnly=root.dataset.round===String(v.round)&&previous.length<=cards.length&&previous.every((node,i)=>node.dataset.card===cards[i].id);
+  if(!appendOnly)root.replaceChildren();
+  root.lastElementChild?.classList.remove('pile-top');
+  const offset=appendOnly?previous.length:0;
+  const angles=[-5,3,-2,5,-3,2,0];
+  for(let i=offset;i<cards.length;i++){
+    const node=card(cards[i]);node.style.setProperty('--pile-tilt',angles[i%angles.length]+'deg');root.append(node);
+  }
+  root.lastElementChild?.classList.add('pile-top');
+  root.dataset.signature=signature;root.dataset.round=String(v.round);
+  $('pile-count').textContent='桌上 '+cards.length+' 張';
+  root.scrollLeft=root.scrollWidth;
+}
 function renderGame(v){
   screen('game');$('round-label').textContent='第 '+v.round+' 局 / '+(room.mode==='solo'?'單人挑戰':'好友房 '+room.code);
   $('game-title').textContent='果園牌桌';setHidden('invite',room.mode!=='host');setHidden('game-reconnect',room.mode==='solo'||room.connected);
   renderOpponents(v);renderHand(v);
   const mine=myTurn(),p=v.players[v.turn];$('turn').textContent=mine?'輪到你出牌！':room.mode==='guest'&&!room.connected?'等待重連':p.name+' 的回合';$('turn').classList.toggle('my-turn',mine);
   $('direction').textContent=v.direction===1?'↻ 順向':'↺ 逆向';
-  const root=$('discard');if(root.dataset.id!==v.top?.id&&v.top){root.dataset.id=v.top.id;root.replaceChildren(card(v.top));}
+  renderDiscard(v);
   $('active-color').dataset.color=v.color;$('active-color').textContent='目前：'+COLOR_NAMES[v.color];
   $('draw').disabled=!mine||v.drawn;$('deck-count').textContent=v.pending?'接受 +'+v.pending.count:'抽牌 · '+v.deckCount+' 張';$('draw').setAttribute('aria-label',v.pending?'接受罰抽 '+v.pending.count:'抽一張');
   $('hand-count').textContent='我的手牌 · '+v.hand.length+' 張';
@@ -105,7 +132,12 @@ function onStatus(t){$('room-status').textContent=t;if(room.mode==='host'||room.
 room=new Room({onView,onStatus,onError:notice});
 function chooseDialog(title,items,fn){
   $('choice-title').textContent=title;$('choices').replaceChildren();
-  for(const it of items){const b=el('button','',it.label);if(it.color)b.dataset.color=it.color;b.onclick=()=>{$('choice-dialog').close();fn(it.value);};$('choices').append(b);}
+  for(const it of items){
+    const b=el('button','choice-option');b.setAttribute('aria-label',it.label);
+    if(it.color){b.dataset.color=it.color;b.append(artImage('face-'+it.color+'.webp','choice-card-preview'));}
+    b.append(el('span','choice-label',it.label));
+    b.onclick=()=>{$('choice-dialog').close();fn(it.value);};$('choices').append(b);
+  }
   if(!$('choice-dialog').open)$('choice-dialog').showModal();
 }
 function selectCard(c){if(!myTurn()||!view.legal.includes(c.id))return;choice=c;
@@ -117,7 +149,7 @@ function selectCard(c){if(!myTurn()||!view.legal.includes(c.id))return;choice=c;
 function rules(){return {seats:+$('seats').value,seconds:+$('seconds').value,stack:$('stack').value,swap:$('swap').checked,pass:$('pass').checked,challenge:$('challenge').checked,lastAction:$('lastAction').checked};}
 function getName(){const name=$('name').value.trim()||randomName();$('name').value=name;put('banana-color-name',name);return name;}
 async function copyInvite(){const url=new URL(location.href);url.search='';url.searchParams.set('room',room.code);try{await navigator.clipboard.writeText(url.href);notice('邀請連結已複製，房號 '+room.code);}catch{notice('房號 '+room.code+'，請手動分享。');}}
-function quit(){if(view?.phase==='play'&&!confirm('離開會結束本次對局或中斷房間，確定離開？'))return;room.reset();view=null;choice=null;previousLast=null;lastReaction=null;if($('choice-dialog').open)$('choice-dialog').close();$('hand').dataset.signature='';$('discard').dataset.id='';screen('lobby');}
+function quit(){if(view?.phase==='play'&&!confirm('離開會結束本次對局或中斷房間，確定離開？'))return;room.reset();view=null;choice=null;previousLast=null;lastReaction=null;if($('choice-dialog').open)$('choice-dialog').close();$('hand').dataset.signature='';$('discard').dataset.signature='';$('discard').dataset.round='';$('discard').replaceChildren();screen('lobby');}
 for(let i=2;i<=10;i++){$('seats').append(new Option(i+' 人牌桌',String(i)));}$('seats').value=String(DEFAULT_RULES.seats);
 $('name').value=get('banana-color-name',randomName());$('random-name').onclick=()=>{$('name').value=randomName();};
 $('solo').onclick=()=>{getName();room.solo($('name').value,rules());};

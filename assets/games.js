@@ -87,10 +87,10 @@ window.SANMAO_GAMES = Object.freeze([
     name: '猴三毛・蕉色接力',
     category: '彩色卡牌・單人 AI 與 2～10 人好友對戰',
     summary: '四色果園、連續蕉雨、原創蕉盾！和好友出牌交鋒，AI 自動補位。',
-    image: 'banana-color/art/banana-cover-v103.svg',
-    imageAlt: '猴三毛坐在果園牌桌前，手持四色卡牌準備出牌',
+    image: 'banana-color/art/v104/cover.webp',
+    imageAlt: '手繪水彩猴三毛穿著果園牌手背心，開心打出彩色卡牌',
     status: 'beta',
-    url: 'https://yiq1796.github.io/game-center/banana-color/?v=103'
+    url: 'https://yiq1796.github.io/game-center/banana-color/?v=104'
   })
 ]);
 

@@ -1,0 +1,132 @@
+{
+  "build": "BC-R1.0.4",
+  "medium": "original hand-painted watercolor style raster illustration (image generation); dynamic numerals are rendered as accessible text",
+  "assets": {
+    "button-blue.webp": {
+      "width": 500,
+      "height": 124,
+      "bytes": 22222,
+      "sha256": "00c334156224a264be76a0f6ff377a19e5f1d2815ec9785e7e11c8c5aec90765"
+    },
+    "button-forest.webp": {
+      "width": 500,
+      "height": 124,
+      "bytes": 20172,
+      "sha256": "8c31344fe438544ca01481d61f196937fc668b25f150785c76906cce6ab3bed1"
+    },
+    "button-gold.webp": {
+      "width": 500,
+      "height": 124,
+      "bytes": 21194,
+      "sha256": "3c00e58c9fd19b6bcf1f79be1bb323472d04d42f1711c812da0b86c66a1bb47b"
+    },
+    "button-ivory.webp": {
+      "width": 500,
+      "height": 124,
+      "bytes": 22324,
+      "sha256": "402f0259ed4095bf0acb3340532205ab872ff425a397ad3c01dabbbfcb1aa0f7"
+    },
+    "button-leaf.webp": {
+      "width": 500,
+      "height": 124,
+      "bytes": 21908,
+      "sha256": "2a8f84effb9dcd06b3c0929bf54bcc5bec553165e9cabdf74ada401ae8b1f73b"
+    },
+    "button-red.webp": {
+      "width": 500,
+      "height": 124,
+      "bytes": 21254,
+      "sha256": "4809b6f0873af1039f715bd4419cba23c16f516baff71a449150cf454b14db5a"
+    },
+    "card-back.webp": {
+      "width": 320,
+      "height": 480,
+      "bytes": 65542,
+      "sha256": "2a46e9e7cd3d6f3ba78b61527b43818763b6ea6513a2cb6f55f73c2d0f82236c"
+    },
+    "cover.webp": {
+      "width": 640,
+      "height": 960,
+      "bytes": 211754,
+      "sha256": "de4f503a386fcd2df61fe2422a788e3dbd2218e7e13cca8862cdec675fbf81e9"
+    },
+    "dealer.webp": {
+      "width": 720,
+      "height": 900,
+      "bytes": 176554,
+      "sha256": "4df673d925ffdba7db186d9c41b4de947ebf0f1b42b1d6b27669ddf42bf21c28"
+    },
+    "face-banana.webp": {
+      "width": 280,
+      "height": 420,
+      "bytes": 46748,
+      "sha256": "b3f22deadbfb626d7703ad3de182e69a1c3fe0f30383c04521a1f80f5488dd9a"
+    },
+    "face-leaf.webp": {
+      "width": 280,
+      "height": 420,
+      "bytes": 49800,
+      "sha256": "43aaedb053cd8346f2e9ee133141d09ad7bd3fc4b881f398534c75f2df1fffed"
+    },
+    "face-papaya.webp": {
+      "width": 280,
+      "height": 420,
+      "bytes": 47176,
+      "sha256": "6d4a15ec4841a14e6039d74efd3c6ad17e3ee5926ebaa108c9d69b228b4e2024"
+    },
+    "face-river.webp": {
+      "width": 280,
+      "height": 420,
+      "bytes": 50516,
+      "sha256": "00928ab899586ba68ca0f570c7d198e342b7a739039172d00dd29c7d10e45eb0"
+    },
+    "face-wild.webp": {
+      "width": 280,
+      "height": 420,
+      "bytes": 48074,
+      "sha256": "0bf286a3f3fa8b7a72fbebfc83660571d13109021fbe062ec00ec0e5989089d6"
+    },
+    "symbol-draw2.webp": {
+      "width": 180,
+      "height": 180,
+      "bytes": 15648,
+      "sha256": "a1366aed26c262dc63ac8f5d5992280008b658368fc5d66a8320a754b456e918"
+    },
+    "symbol-draw4.webp": {
+      "width": 180,
+      "height": 180,
+      "bytes": 15606,
+      "sha256": "eb3276fc3642778bae6afa8751af77363f396c29bb16e5b5f61eca513cc9b4ae"
+    },
+    "symbol-reverse.webp": {
+      "width": 180,
+      "height": 180,
+      "bytes": 18852,
+      "sha256": "1aa14f4d148970bf44998a003b7198cb4b760a7dc07f59a427ab879b8b6d7fcb"
+    },
+    "symbol-shield.webp": {
+      "width": 180,
+      "height": 180,
+      "bytes": 14350,
+      "sha256": "94e2353e05fee1103b040d2657e277046cf9964276d5acb3680c1efb87a3ef46"
+    },
+    "symbol-skip.webp": {
+      "width": 180,
+      "height": 180,
+      "bytes": 16678,
+      "sha256": "39d8226248593cbe975a2f21a46a7c0cfbc65d28328f9bf6fcfd3032914243ee"
+    },
+    "symbol-wild.webp": {
+      "width": 180,
+      "height": 180,
+      "bytes": 17426,
+      "sha256": "bc59b981d672431bc15bf69a6b468534ab6aa27e52289a0e6d21dc8bb724ecfe"
+    },
+    "table.webp": {
+      "width": 1400,
+      "height": 700,
+      "bytes": 158078,
+      "sha256": "a71c374c69a6f2ad39ff1b8a1bfdd5e28e40d1df1f00a55202bc3de9a312ea22"
+    }
+  }
+}
