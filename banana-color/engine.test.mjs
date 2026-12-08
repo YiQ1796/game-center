@@ -4,8 +4,8 @@ const players=n=>Array.from({length:n},(_,i)=>({id:'p'+i,name:'猴'+i,bot:true,o
 const pool=makeDeck();assert.equal(pool.length,104);assert.equal(new Set(pool.map(c=>c.id)).size,104);
 function invariant(s){const cards=[...s.deck,...s.pile,...Object.values(s.hands).flat()];assert.equal(cards.length,104);assert.equal(new Set(cards.map(x=>x.id)).size,104);assert.ok(COLORS.includes(s.color));assert.ok(s.turn>=0&&s.turn<s.players.length);}
 let games=0,actions=0;
-for(const count of [2,3,4,6,10])for(const stack of ['off','same','mixed'])for(const swap of [false,true])for(let rep=0;rep<5;rep++){
-  const s=newState(players(count),{stack,swap,pass:swap,challenge:true,lastAction:rep!==0});startRound(s);for(const p of s.players)assert.equal(s.hands[p.id].length,7);
+for(const count of [2,3,4,6,10])for(const stack of ['off','same','mixed'])for(let rep=0;rep<10;rep++){
+  const s=newState(players(count),{stack,challenge:true,lastAction:rep%5!==0});startRound(s);for(const p of s.players)assert.equal(s.hands[p.id].length,7);
   for(let i=0;i<3000&&s.phase==='play';i++){
     const id=s.players[s.turn].id,a=chooseBotAction(s,id);const e=applyAction(s,id,a);
     assert.equal(e,null,JSON.stringify({e,a,pending:s.pending,drawn:s.drawnId,hand:s.hands[id]}));invariant(s);actions++;
@@ -30,3 +30,20 @@ recycleState.pile=[...remaining,top];recycleState.deck=[];recycleState.color=top
 assert.equal(applyAction(recycleState,'p0',{type:'draw'}),null);
 assert.deepEqual(viewFor(recycleState,'p1').discardPile,[top]);invariant(recycleState);
 console.log('PASS: all played cards are public, recycle retains only the top, private hands remain hidden');
+
+
+// Old inputs cannot enable removed optional rules. Both cards play as ordinary numbers.
+for(const value of [0,7]){
+  const state=newState(players(3),{swap:true,pass:true,seconds:0});startRound(state);
+  assert.ok(!('swap' in state.rules)&&!('pass' in state.rules));
+  const number=choose('papaya','number',value),top=choose('papaya','number',9);
+  const other=choose('river','number',5),p1=choose('banana','number',1),p2=choose('leaf','number',2);
+  state.hands={p0:[number,other],p1:[p1],p2:[p2]};
+  state.color='papaya';state.pile=[top];state.turn=0;
+  // Even a stale in-memory rule or legacy action target cannot restore exchange/rotation.
+  state.rules.swap=true;state.rules.pass=true;
+  assert.equal(applyAction(state,'p0',{type:'play',card:number.id}),null);
+  assert.deepEqual(state.hands,{p0:[other],p1:[p1],p2:[p2]});
+  assert.equal(state.turn,1);assert.equal(state.pile.at(-1).id,number.id);
+}
+console.log('PASS: 0 and 7 are ordinary numbers, legacy flags have no gameplay effect');

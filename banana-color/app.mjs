@@ -1,5 +1,5 @@
-import {BUILD,COLORS,COLOR_NAMES,LABELS,REACTIONS,DEFAULT_RULES} from './engine.mjs?v=104';
-import {Room} from './room.mjs?v=104';
+import {BUILD,COLORS,COLOR_NAMES,LABELS,REACTIONS,DEFAULT_RULES} from './engine.mjs?v=105';
+import {Room} from './room.mjs?v=105';
 const $=id=>document.getElementById(id);
 const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
 const ART='./art/v104/';
@@ -67,25 +67,38 @@ function renderHand(v){
   for(const c of sorted)root.append(card(c,true,myTurn()&&v.legal.includes(c.id)));
   root.scrollLeft=old;
 }
-// The host is the only source of truth. Preserve public discard cards in order;
-// append only newly played cards, rebuilding when the deck has been recycled.
+// The authoritative snapshot retains every public discard. Show the upper six
+// physical layers plus the full pile count, regardless of how many cards were played.
+const VISIBLE_PILE_LAYERS=6;
+const PILE_POSES=[{x:0,y:0,angle:0},{x:-7,y:5,angle:-5},{x:6,y:7,angle:5},{x:-10,y:11,angle:-3},{x:9,y:13,angle:4},{x:-4,y:17,angle:-6}];
 function renderDiscard(v){
-  const root=$('discard'),cards=v.discardPile||[v.top].filter(Boolean);
-  const signature=v.round+':'+cards.map(c=>c.id).join(',');
-  if(root.dataset.signature===signature)return;
-  const previous=[...root.children];
-  const appendOnly=root.dataset.round===String(v.round)&&previous.length<=cards.length&&previous.every((node,i)=>node.dataset.card===cards[i].id);
-  if(!appendOnly)root.replaceChildren();
-  root.lastElementChild?.classList.remove('pile-top');
-  const offset=appendOnly?previous.length:0;
-  const angles=[-5,3,-2,5,-3,2,0];
-  for(let i=offset;i<cards.length;i++){
-    const node=card(cards[i]);node.style.setProperty('--pile-tilt',angles[i%angles.length]+'deg');root.append(node);
+  const root=$('discard'),layers=$('discard-layers'),cards=v.discardPile||[v.top].filter(Boolean);
+  const top=cards.at(-1),last=v.last?.card?.id===top?.id?v.last:null;
+  const playKey=last?last.player+':'+last.at+':'+top.id:'';
+  const signature=v.round+':'+cards.map(c=>c.id).join(',')+'|'+playKey;
+  if(root.dataset.signature!==signature){
+    // Reactions, late join, reload and deck recycling never replay a stale landing animation.
+    const animate=!!playKey&&root.dataset.round===String(v.round)&&root.dataset.play!==playKey;
+    root.classList.remove('pile-arrival');
+    const shown=cards.slice(-VISIBLE_PILE_LAYERS);
+    const nodes=shown.map((c,index)=>{
+      const depth=shown.length-1-index,pose=PILE_POSES[depth],node=card(c);
+      node.style.setProperty('--pile-x',pose.x+'px');
+      node.style.setProperty('--pile-y',pose.y+'px');
+      node.style.setProperty('--pile-tilt',pose.angle+'deg');
+      if(depth===0)node.classList.add('pile-top');else node.setAttribute('aria-hidden','true');
+      return node;
+    });
+    layers.replaceChildren(...nodes);
+    root.dataset.signature=signature;root.dataset.round=String(v.round);root.dataset.play=playKey;
+    root.dataset.kind=top?.kind||'number';root.dataset.color=v.color||top?.color||'leaf';
+    $('pile-count').textContent='桌上 '+cards.length+' 張';
+    if(animate)root.classList.add('pile-arrival');
   }
-  root.lastElementChild?.classList.add('pile-top');
-  root.dataset.signature=signature;root.dataset.round=String(v.round);
-  $('pile-count').textContent='桌上 '+cards.length+' 張';
-  root.scrollLeft=root.scrollWidth;
+  const player=last&&v.players.find(p=>p.id===last.player);
+  $('latest-player').textContent=player?(player.id===room.id?'你':player.name):'開局牌';
+  $('latest-card').textContent=top?(top.kind==='number'?String(top.value):LABELS[top.kind]):'—';
+  $('latest-card').dataset.kind=top?.kind||'number';
 }
 function renderGame(v){
   screen('game');$('round-label').textContent='第 '+v.round+' 局 / '+(room.mode==='solo'?'單人挑戰':'好友房 '+room.code);
@@ -143,13 +156,12 @@ function chooseDialog(title,items,fn){
 function selectCard(c){if(!myTurn()||!view.legal.includes(c.id))return;choice=c;
   const send=(extra={})=>{choice=null;room.act({type:'play',card:c.id,...extra});};
   if(c.color==='wild')chooseDialog('選擇下一個顏色',COLORS.map(x=>({label:COLOR_NAMES[x],value:x,color:x})),color=>send({color}));
-  else if(c.kind==='number'&&c.value===7&&view.rules.swap&&view.hand.length>1)chooseDialog('選擇交換手牌的對手',view.players.filter(p=>p.id!==room.id).map(p=>({label:p.name+' · '+p.count+' 張',value:p.id})),target=>send({target}));
   else send();
 }
-function rules(){return {seats:+$('seats').value,seconds:+$('seconds').value,stack:$('stack').value,swap:$('swap').checked,pass:$('pass').checked,challenge:$('challenge').checked,lastAction:$('lastAction').checked};}
+function rules(){return {seats:+$('seats').value,seconds:+$('seconds').value,stack:$('stack').value,challenge:$('challenge').checked,lastAction:$('lastAction').checked};}
 function getName(){const name=$('name').value.trim()||randomName();$('name').value=name;put('banana-color-name',name);return name;}
 async function copyInvite(){const url=new URL(location.href);url.search='';url.searchParams.set('room',room.code);try{await navigator.clipboard.writeText(url.href);notice('邀請連結已複製，房號 '+room.code);}catch{notice('房號 '+room.code+'，請手動分享。');}}
-function quit(){if(view?.phase==='play'&&!confirm('離開會結束本次對局或中斷房間，確定離開？'))return;room.reset();view=null;choice=null;previousLast=null;lastReaction=null;if($('choice-dialog').open)$('choice-dialog').close();$('hand').dataset.signature='';$('discard').dataset.signature='';$('discard').dataset.round='';$('discard').replaceChildren();screen('lobby');}
+function quit(){if(view?.phase==='play'&&!confirm('離開會結束本次對局或中斷房間，確定離開？'))return;room.reset();view=null;choice=null;previousLast=null;lastReaction=null;if($('choice-dialog').open)$('choice-dialog').close();$('hand').dataset.signature='';$('discard').dataset.signature='';$('discard').dataset.round='';$('discard').dataset.play='';$('discard').classList.remove('pile-arrival');$('discard-layers').replaceChildren();screen('lobby');}
 for(let i=2;i<=10;i++){$('seats').append(new Option(i+' 人牌桌',String(i)));}$('seats').value=String(DEFAULT_RULES.seats);
 $('name').value=get('banana-color-name',randomName());$('random-name').onclick=()=>{$('name').value=randomName();};
 $('solo').onclick=()=>{getName();room.solo($('name').value,rules());};
@@ -165,3 +177,4 @@ $('audio').onclick=()=>{audioOn=!audioOn;put('banana-color-sound',audioOn);audio
 const invite=new URL(location.href).searchParams.get('room');if(invite&&/^\d{6}$/.test(invite))$('code').value=invite;
 setInterval(updateClock,250);
 if(!room.resume())screen('lobby');
+

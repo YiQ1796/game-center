@@ -52,18 +52,22 @@ try{
 }finally{Math.random=oldRandom;host.room.reset();guest.room.reset();clearInterval(host.room.clockTimer);clearInterval(guest.room.clockTimer);}
 
 /** Old local single-player saves keep their cards; online peers require the new build. */
+for(const previousBuild of ['BC-R1.0.2','BC-R1.0.4']){
 const legacySolo=make(),restored=make();
 try{
   legacySolo.room.solo('舊版猴',{seats:2,seconds:0,challenge:true,lastAction:true});
-  const oldState=structuredClone(legacySolo.room.state);oldState.build='BC-R1.0.2';
-  const persisted={build:'BC-R1.0.2',mode:'solo',id:legacySolo.room.id,token:legacySolo.room.token,name:legacySolo.room.name,code:null,rules:legacySolo.room.rules,state:oldState,tokens:{}};
+  const oldState=structuredClone(legacySolo.room.state);oldState.build=previousBuild;oldState.rules.swap=true;oldState.rules.pass=true;
+  const persisted={build:previousBuild,mode:'solo',id:legacySolo.room.id,token:legacySolo.room.token,name:legacySolo.room.name,code:null,rules:{...legacySolo.room.rules,swap:true,pass:true},state:oldState,tokens:{}};
   sessionStorage.getItem=()=>JSON.stringify(persisted);
   assert.equal(restored.room.resume(),true);
-  assert.equal(restored.view.build,'BC-R1.0.4');
+  assert.equal(restored.view.build,'BC-R1.0.5');
+  for(const rule of ['swap','pass']){assert.ok(!(rule in restored.view.rules));assert.ok(!(rule in restored.room.rules));}
   assert.deepEqual(restored.view.discardPile,oldState.pile);
   assert.deepEqual(restored.view.hand,oldState.hands[persisted.id]);
-  console.log('PASS: previous single-player save migrates without losing cards');
+  console.log('PASS: '+previousBuild+' single-player save migrates without losing cards or reviving removed rules');
 }finally{
   sessionStorage.getItem=()=>null;
   legacySolo.room.reset();restored.room.reset();clearInterval(legacySolo.room.clockTimer);clearInterval(restored.room.clockTimer);
+}
+
 }

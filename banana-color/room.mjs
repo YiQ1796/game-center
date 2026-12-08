@@ -1,4 +1,4 @@
-import {BUILD,DEFAULT_RULES,newState,startRound,applyAction,chooseBotAction,viewFor} from './engine.mjs?v=104';
+import {BUILD,DEFAULT_RULES,newState,startRound,applyAction,chooseBotAction,viewFor} from './engine.mjs?v=105';
 const NS='sanmao-banana-r1-';
 const STORE='sanmao-banana-session-r1';
 const BOT_NAMES=['香蕉阿呆','暴走小胖','神偷尾巴','瞌睡猴','蕉界軍師','果園霸王','超級毛球','微笑蕉蕉','樹洞大師'];
@@ -6,7 +6,7 @@ const uid=()=>crypto.randomUUID?.()||Array.from(crypto.getRandomValues(new Uint8
 const save=v=>{try{sessionStorage.setItem(STORE,JSON.stringify(v));}catch{}};
 const read=()=>{try{return JSON.parse(sessionStorage.getItem(STORE)||'null');}catch{return null;}};
 const clear=()=>{try{sessionStorage.removeItem(STORE);}catch{}};
-const rulesFor=r=>({seats:Math.max(2,Math.min(10,Number(r.seats)||4)),stack:['off','same','mixed'].includes(r.stack)?r.stack:'same',swap:!!r.swap,pass:!!r.pass,seconds:[0,15,30,45].includes(Number(r.seconds))?Number(r.seconds):30,challenge:!!r.challenge,lastAction:!!r.lastAction});
+const rulesFor=r=>({seats:Math.max(2,Math.min(10,Number(r.seats)||4)),stack:['off','same','mixed'].includes(r.stack)?r.stack:'same',seconds:[0,15,30,45].includes(Number(r.seconds))?Number(r.seconds):30,challenge:!!r.challenge,lastAction:!!r.lastAction});
 const bot=(i)=>({id:'bot-'+i,name:BOT_NAMES[i%9],bot:true,online:true,wins:0,score:0});
 const person=(id,name)=>({id,name:String(name||'新手猴').trim().slice(0,14)||'新手猴',bot:false,online:true,wins:0,score:0});
 export class Room {
@@ -154,8 +154,9 @@ export class Room {
     // The state shape is unchanged. Keep existing local solo rounds while
     // requiring matching builds for online rooms, so public piles stay synced.
     if(r.build!==BUILD){
-      if(r.mode!=='solo'||r.build!=='BC-R1.0.2'||!r.state)return false;
+      if(r.mode!=='solo'||!['BC-R1.0.2','BC-R1.0.4'].includes(r.build)||!r.state)return false;
       r.build=BUILD;r.state.build=BUILD;
+      r.rules=rulesFor(r.rules);r.state.rules=rulesFor(r.state.rules);
     }
     Object.assign(this,r);this.connected=r.mode==='solo';
     if(r.state){for(const p of r.state.players)if(!p.bot&&p.id!==r.id){p.online=false;p.offlineAt=Date.now();}if(this.state.phase==='play'&&this.state.rules.seconds)this.state.deadline=Date.now()+this.state.rules.seconds*1000;this.publish();}
@@ -177,3 +178,4 @@ export class Room {
     this.state=null;this.view=null;this.connected=false;this.mode=null;this.tokens={};this.lastReact={};if(erase)clear();
   }
 }
+

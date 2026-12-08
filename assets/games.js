@@ -90,7 +90,8 @@ window.SANMAO_GAMES = Object.freeze([
     image: 'banana-color/art/v104/cover.webp',
     imageAlt: '手繪水彩猴三毛穿著果園牌手背心，開心打出彩色卡牌',
     status: 'beta',
-    url: 'https://yiq1796.github.io/game-center/banana-color/?v=104'
+    url: 'https://yiq1796.github.io/game-center/banana-color/?v=105'
   })
 ]);
+
 

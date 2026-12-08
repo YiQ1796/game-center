@@ -1,10 +1,10 @@
 /** 蕉色接力 R1：純遊戲規則，沒有 DOM、儲存或網路副作用。 */
-export const BUILD = 'BC-R1.0.4';
+export const BUILD = 'BC-R1.0.5';
 export const COLORS = ['papaya','banana','leaf','river'];
 export const COLOR_NAMES = {papaya:'木瓜紅',banana:'香蕉黃',leaf:'嫩葉綠',river:'溪水藍',wild:'彩虹'};
 export const LABELS = {number:'數字',draw2:'蕉雨 +2',reverse:'掉頭',skip:'打盹',shield:'蕉盾',wild:'彩虹果',draw4:'果籃 +4'};
 export const REACTIONS = ['😏 這牌接得住嗎？','😂 笑到香蕉掉了！','😱 手上的牌堆成山！','🍌 賞你一根香蕉！','👏 漂亮！','💪 我還沒輸！','🙈 沒眼看啦！','❤️ 下局再戰！'];
-export const DEFAULT_RULES = {seats:4,stack:'same',swap:false,pass:false,seconds:30,challenge:true,lastAction:true};
+export const DEFAULT_RULES = {seats:4,stack:'same',seconds:30,challenge:true,lastAction:true};
 export const valueOf = c => c.kind==='number' ? c.value : c.color==='wild' ? 50 : 20;
 const next = (state,steps=1) => (state.turn+state.direction*steps+state.players.length*4)%state.players.length;
 const active = s => s.players[s.turn]?.id;
@@ -21,7 +21,8 @@ export function makeDeck() {
   return cards; // 原創 104 張：額外蕉盾可抵消罰抽
 }
 export function newState(players,rules={},rng=Math.random,now=Date.now()){
-  const rp={...DEFAULT_RULES,...rules};rp.seats=players.length;
+  // Only supported rule keys enter match state, including data from older clients.
+  const rp=Object.fromEntries(Object.entries(DEFAULT_RULES).map(([key,value])=>[key,rules[key]??value]));rp.seats=players.length;
   if(players.length<2||players.length>10||new Set(players.map(p=>p.id)).size!==players.length)throw Error('座位不合法');
   return {build:BUILD,phase:'lobby',rules:rp,players:players.map(p=>({...p,wins:0,score:0})),round:0,revision:0,log:[],reaction:null,now,deadline:0,turn:0,direction:1,hands:{},deck:[],pile:[],color:null,pending:null,drawnId:null,shout:null,armed:null,winner:null,last:null};
 }
@@ -68,7 +69,6 @@ function play(s,id,action,now,rng){
   const hand=handOf(s,id),i=hand.findIndex(c=>c.id===action.card),c=hand[i];
   if(!canPlay(s,id,c))return '這張牌現在不能出';
   if(c.color==='wild'&&!COLORS.includes(action.color))return '請選擇接力顏色';
-  if(c.kind==='number'&&c.value===7&&s.rules.swap&&hand.length>1&&(!s.players.some(p=>p.id===action.target&&p.id!==id)))return '請選擇交換對象';
   const wasPending=s.pending,oldColor=s.color;
   const illegal=c.kind==='draw4'&&hand.some(x=>x.id!==c.id&&x.color===oldColor);
   s.shout=null;hand.splice(i,1);s.pile.push(c);s.color=c.color==='wild'?action.color:c.color;s.drawnId=null;
@@ -84,8 +84,6 @@ function play(s,id,action,now,rng){
   s.pending=null;
   if(wasPending&&c.kind==='shield'){note(s,name(s,id)+' 亮出蕉盾，擋下 '+wasPending.count+' 張！');if(wasPending.endWinner){finish(s,wasPending.endWinner);return null;}}
   if(empty){finish(s,id);return null;}
-  if(c.kind==='number'&&c.value===7&&s.rules.swap){[s.hands[id],s.hands[action.target]]=[s.hands[action.target],s.hands[id]];note(s,'交換手牌！'+name(s,id)+' ↔ '+name(s,action.target));}
-  if(c.kind==='number'&&c.value===0&&s.rules.pass){const old=s.players.map(p=>s.hands[p.id]);s.players.forEach((p,j)=>{s.hands[p.id]=old[(j-s.direction+s.players.length)%s.players.length];});note(s,'全員沿方向傳遞手牌！');}
   setOne(s,id);
   if(c.kind==='reverse'){s.direction*=-1;advance(s,now,s.players.length===2?2:1);}
   else if(c.kind==='skip')advance(s,now,2);
@@ -130,10 +128,11 @@ export function chooseBotAction(s,id,rng=Math.random){
   const count=c=>hand.filter(x=>x.color===c).length;
   const ranked=[...valid].sort((a,b)=>{const rank=c=>c.kind==='shield'&&s.pending?100:c.kind==='draw4'&&hand.some(x=>x.color===s.color)?-20:c.kind==='draw4'?5:c.kind==='wild'?1:c.kind==='number'?6+count(c.color):14;return rank(b)-rank(a);});
   const card=ranked[0],color=[...COLORS].sort((a,b)=>count(b)-count(a))[0];
-  return {type:'play',card:card.id,color,target:[...s.players].filter(p=>p.id!==id).sort((a,b)=>handOf(s,a.id).length-handOf(s,b.id).length)[0]?.id};
+  return {type:'play',card:card.id,color};
 }
 export function viewFor(s,id){
   const p=s.pending;const players=s.players.map(({id,name,bot,online,wins,score})=>({id,name,bot,online,wins,score,count:handOf(s,id).length}));
   const hand=handOf(s,id);
   return {build:BUILD,phase:s.phase,round:s.round,rules:s.rules,revision:s.revision,players,turn:s.turn,direction:s.direction,color:s.color,pending:p?{count:p.count,challenge:p.challenge&&!p.chained,endWinner:!!p.endWinner}:null,top:pileTop(s),discardPile:s.pile.map(card=>({...card})),deckCount:s.deck.length,hand,legal:hand.filter(c=>canPlay(s,id,c)).map(c=>c.id),drawn:!!s.drawnId,shout:s.shout,armed:s.armed===id,winner:s.winner,last:s.last,log:s.log,reaction:s.reaction,deadline:s.deadline,now:Date.now()};
 }
+

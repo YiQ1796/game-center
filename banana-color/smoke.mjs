@@ -56,6 +56,7 @@ try{
       assert(hero.naturalWidth===720&&hero.naturalHeight===900,'game-specific hero artwork missing');
       assert(hero.getBoundingClientRect().width>0&&!document.querySelector('.hero-card'),'old or hidden hero artwork');
       assert(document.documentElement.scrollWidth<=innerWidth+1,'lobby overflow');
+      assert(!$('swap')&&!$('pass'),'Removed rules must not appear in settings');
       const art=['cover','dealer','table','card-back',...['papaya','banana','leaf','river','wild'].map(c=>'face-'+c),...['draw2','reverse','skip','shield','wild','draw4'].map(k=>'symbol-'+k),...['forest','gold','ivory','red','blue','leaf'].map(k=>'button-'+k)];
       await Promise.all(art.map(name=>{const i=new Image();i.src='./art/v104/'+name+'.webp';return i.decode();}));
       assert(getComputedStyle($('host')).borderImageSource.includes('button-forest.webp'),'host must use illustrated skin');
@@ -71,8 +72,10 @@ try{
       assert(!$('hand').querySelector('.card-footer,.card-portrait,.card-mark'),'old labels or pasted portraits remain');
       assert(getComputedStyle(document.querySelector('.table-area')).backgroundImage.includes('table.webp'),'painted table missing');
       assert($('draw').querySelector('img').naturalWidth===320,'painted card back missing');
-      assert($('discard').children.length===1,'opening card must be on the table');
-      const opening=$('discard').firstElementChild.dataset.card;
+      assert($('discard-layers').children.length===1,'opening card must be on the table');
+      assert(!$('discard').classList.contains('pile-arrival'),'opening card must not replay animation');
+      const pileX=$('discard').getBoundingClientRect().x;
+      const opening=$('discard-layers').firstElementChild.dataset.card;
       const wild=$('hand').querySelector('.legal[data-color=wild]');
       assert(wild,'seeded test requires a wild card');const played=wild.dataset.card;wild.click();
       assert($('choice-dialog').open,'wild selection must show');
@@ -80,22 +83,54 @@ try{
       await Promise.all([...$('choices').querySelectorAll('img')].map(i=>i.decode()));
       assert([...$('choices').children].every(b=>b.querySelector('.choice-card-preview')?.naturalWidth===280&&getComputedStyle(b).borderImageSource.includes('/button-')),'color selection art missing');
       $('choices').querySelector('[data-color=leaf]').click();
-      assert($('discard').children.length===2,'played card vanished instead of joining the table');
-      assert($('discard').firstElementChild.dataset.card===opening,'opening card disappeared');
-      assert($('discard').lastElementChild.dataset.card===played&&$('discard').lastElementChild.classList.contains('pile-top'),'latest card is not the top');
+      assert($('discard-layers').children.length===2,'played card vanished instead of joining the table');
+      assert($('discard-layers').firstElementChild.dataset.card===opening,'opening card disappeared');
+      assert($('discard-layers').lastElementChild.dataset.card===played&&$('discard-layers').lastElementChild.classList.contains('pile-top'),'latest card is not the top');
       assert($('pile-count').textContent.includes('2 張'),'discard count is wrong');
+      assert($('discard').getBoundingClientRect().x===pileX,'pile shifts horizontally');
+      const top=$('discard-layers').lastElementChild;
+      assert(getComputedStyle(top).position==='absolute','cards must physically overlap');
+      assert($('discard').classList.contains('pile-arrival'),'new play has no landing effect');
+      assert(getComputedStyle(top).animationName==='pile-land','landing animation not active');
+      assert($('latest-player').textContent==='你','latest player incorrect');
+      assert($('active-color').textContent.includes('嫩葉綠'),'wild color not shown');
       $('reactions').querySelector('button').click();assert(!$('reaction-bubble').hidden,'reaction did not show');
       assert($('reaction-bubble').textContent.includes('接得住'),'wrong reaction');
+      assert($('discard-layers').lastElementChild===top,'reaction recreated or reanimated top card');
       assert(document.documentElement.scrollWidth<=innerWidth+1,'game overflow');
-      return [...$('discard').children].map(c=>c.dataset.card);
+      return [...$('discard-layers').children].map(c=>c.dataset.card);
     })()`);
     assert.equal(result.length,2);console.log('PASS: Chrome '+width+'x'+height+' raster artwork, skins, wild color choice, physical discard pile, reactions, layout');
     await call('Page.reload');ready=false;
     for(let i=0;i<100;i++){try{if(await evaluate("document.getElementById('game')&&!document.getElementById('game').hidden")){ready=true;break}}catch{}await delay(100);}
     assert.ok(ready,'round did not restore on refresh');
-    const refreshed=await evaluate("[...document.getElementById('discard').children].map(c=>c.dataset.card)");
+    const refreshed=await evaluate("[...document.getElementById('discard-layers').children].map(c=>c.dataset.card)");
     assert.deepEqual(refreshed.slice(0,result.length),result,'same-tab refresh lost public discard cards');
+    assert.equal(await evaluate("document.getElementById('discard').classList.contains('pile-arrival')"),false,'reload replayed stale landing');
     console.log('PASS: same-tab refresh restores round and discard order '+width);
+    // A thick pile must remain the same size on all viewports, preserving actual
+    // public count and top card. Move real cards from the draw deck in this fixture.
+    const fixture=await evaluate(`(()=>{
+      const key='sanmao-banana-session-r1',save=JSON.parse(sessionStorage.getItem(key)),state=save.state;
+      const top=state.pile.pop();state.pile.push(...state.deck.splice(0,28),top);
+      const count=state.pile.length;
+      state.rules.seconds=0;state.turn=0;state.pending=null;state.drawnId=null;
+      sessionStorage.setItem(key,JSON.stringify(save));
+      return {count,ids:state.pile.slice(-6).map(c=>c.id)};
+    })()`);
+    await call('Page.reload');ready=false;
+    for(let i=0;i<100;i++){try{if(await evaluate("document.getElementById('game')&&!document.getElementById('game').hidden")){ready=true;break}}catch{}await delay(100);}
+    assert.ok(ready,'thick pile fixture failed to restore');
+    const thick=await evaluate(`(()=>{
+      const root=document.getElementById('discard'),layers=document.getElementById('discard-layers'),cards=[...layers.children];
+      return {ids:cards.map(c=>c.dataset.card),count:document.getElementById('pile-count').textContent,
+        top:cards.at(-1).classList.contains('pile-top'),noScroll:root.scrollWidth<=root.clientWidth+1,
+        pageFit:document.documentElement.scrollWidth<=innerWidth+1,animation:root.classList.contains('pile-arrival')};
+    })()`);
+    assert.deepEqual(thick.ids,fixture.ids);
+    assert.equal(thick.count,'桌上 '+fixture.count+' 張');assert.ok(thick.top&&thick.noScroll&&thick.pageFit&&!thick.animation);
+    console.log('PASS: '+fixture.count+' cards represented by a fixed six-layer stack '+width);
   }
   assert.deepEqual(exceptions,[]);
 }finally{ws?.close();chrome.kill();await closed;server.close();await rm(profile,{recursive:true,force:true});}
+
