@@ -90,6 +90,16 @@ window.SANMAO_GAMES = Object.freeze([
     imageAlt: '學者猴三毛在書房翻閱知識典籍',
     status: 'beta',
     url: 'https://yiq1796.github.io/game-center/knowledge-arena/?v=130.1'
+  }),
+  Object.freeze({
+    id: 'banana-color',
+    name: '猴三毛・蕉色接力',
+    category: '彩色卡牌・單人 AI 與 2～10 人好友對戰',
+    summary: '四色果園、連續蕉雨、原創蕉盾！和好友出牌交鋒，AI 自動補位。',
+    image: 'one-a-two-b/sanmao-full-body.webp',
+    imageAlt: '猴三毛，果園卡牌俱樂部',
+    status: 'beta',
+    url: 'https://yiq1796.github.io/game-center/banana-color/?v=100'
   })
 ]);
 
