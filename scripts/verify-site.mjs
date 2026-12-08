@@ -21,6 +21,7 @@ const expected = new Map([
   ['mystery-duo', 'https://yiq1796.github.io/game-center/mystery-duo/'],
   ['orchard-survival', 'https://yiq1796.github.io/game-center/orchard-survival/'],
   ['knowledge-arena', 'https://yiq1796.github.io/game-center/knowledge-arena/?v=130.1'],
+  ['banana-color', 'https://yiq1796.github.io/game-center/banana-color/?v=100'],
 ]);
 assert.equal(games.length, expected.size, 'Expected one card per game');
 const approvedGames = new Set(['big-two', 'rummikub', 'one-a-two-b']);
@@ -68,6 +69,12 @@ for (const game of games) {
     assert.match(read('knowledge-arena/index.html'), /KA-130/);
     assert.equal(JSON.parse(read('knowledge-arena/build-info.json')).build,'KA-130');
     for(const file of ['app.mjs','audio-director.mjs','audio/cue-timing.mjs','mobile-viewport.mjs','series-stats.mjs','question-corrections-110.mjs','result-summary.mjs','core.mjs','reactions.mjs','avatar-motion.mjs','reaction-art.mjs','taunt-effects.mjs','taunt-props.mjs','victory-effects.mjs','arena-questions-120.mjs','arena-question-data-120.mjs','arena-questions-110.mjs','arena-question-data-110.mjs','question-families.mjs','arena-questions-090.mjs','arena-question-data-090.mjs','skins.mjs','questions.mjs','question-bank.mjs','question-data.mjs','expanded-questions.mjs','expanded-question-data.mjs','peer-room.mjs','relay-transport.mjs']) execFileSync(process.execPath,['--check',resolve(root,'knowledge-arena',file)]);
+  } else if (game.id === 'banana-color') {
+    assert.equal(game.status, 'beta');
+    assert.equal(game.image, 'one-a-two-b/sanmao-full-body.webp');
+    assert.ok(existsSync(resolve(root,game.image)), 'Missing original monkey portrait');
+    assert.match(read('banana-color/index.html'), /BC-R1\.0\.0/);
+    for (const file of ['app.mjs','engine.mjs','room.mjs','smoke.mjs']) execFileSync(process.execPath,['--check',resolve(root,'banana-color',file)]);
   } else if (game.id === 'stack-battle') {
     assert.equal(game.status, 'beta');
     assert.equal(game.name, '方塊派對');
@@ -82,7 +89,7 @@ for (const game of games) {
 }
 assert.match(html, /猴三毛遊戲中心/);
 assert.match(html, /https:\/\/yiq1796\.github\.io\/game-center\//);
-assert.match(html, /V0\.18\.4/);
+assert.match(html, /V0\.19\.0/);
 assert.ok(!html.includes('utm_source='), 'Do not include tracking parameters');
 const styleSource = read('assets/site.css');
 const uiSource = read('assets/site.js');
@@ -101,6 +108,9 @@ for(const path of ['assets/mascot-logo.webp','assets/hero-clubhouse.webp','asset
  assert.ok(existsSync(resolve(root, path)), `Missing ${path}`);
 }
 console.log('Game center structural tests PASS (links, artwork, scripts, version)');
+execFileSync(process.execPath,[resolve(root,'banana-color/engine.test.mjs')],{cwd:root,stdio:'inherit'});
+execFileSync(process.execPath,[resolve(root,'banana-color/room.test.mjs')],{cwd:root,stdio:'inherit'});
+await import('../banana-color/smoke.mjs');
 assert.ok(styleSource.includes('.game-one-a-two-b'), '1A2B image card styles missing');
 assert.ok(!uiSource.includes('one-a-two-b-showcase'), 'Old 1A2B placeholder render remains');
 assert.ok(uiSource.includes('game-illustration'), 'Shared image renderer missing');
