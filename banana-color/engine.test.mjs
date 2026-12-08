@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import {makeDeck,newState,startRound,applyAction,chooseBotAction,viewFor,COLORS} from './engine.mjs';
 const players=n=>Array.from({length:n},(_,i)=>({id:'p'+i,name:'猴'+i,bot:true,online:true}));
-const pool=makeDeck();assert.equal(pool.length,104);assert.equal(new Set(pool.map(c=>c.id)).size,104);
-function invariant(s){const cards=[...s.deck,...s.pile,...Object.values(s.hands).flat()];assert.equal(cards.length,104);assert.equal(new Set(cards.map(x=>x.id)).size,104);assert.ok(COLORS.includes(s.color));assert.ok(s.turn>=0&&s.turn<s.players.length);}
+const pool=makeDeck();assert.equal(pool.length,100);assert.equal(new Set(pool.map(c=>c.id)).size,100);assert.ok(pool.every(c=>c.kind!=='shield'));assert.equal(pool.filter(c=>c.kind==='skip').length,4);
+function invariant(s){const cards=[...s.deck,...s.pile,...Object.values(s.hands).flat()];assert.equal(cards.length,100);assert.equal(new Set(cards.map(x=>x.id)).size,100);assert.ok(COLORS.includes(s.color));assert.ok(s.turn>=0&&s.turn<s.players.length);}
 let games=0,actions=0;
 for(const count of [2,3,4,6,10])for(const stack of ['off','same','mixed'])for(let rep=0;rep<10;rep++){
   const s=newState(players(count),{stack,challenge:true,lastAction:rep%5!==0});startRound(s);for(const p of s.players)assert.equal(s.hands[p.id].length,7);
@@ -17,9 +17,26 @@ for(const count of [2,3,4,6,10])for(const stack of ['off','same','mixed'])for(le
 console.log('PASS deck, card conservation, filtered views, AI completion, next-round scores:',games,'rounds',actions,'actions');
 const s=newState(players(2),{stack:'off',challenge:true,lastAction:true});startRound(s);
 const choose=(color,kind,value)=>pool.find(c=>c.color===color&&c.kind===kind&&(value===undefined||c.value===value));
-s.hands.p0=[choose('papaya','draw2')];s.hands.p1=[choose('river','number',1),choose('leaf','shield')];s.pile=[choose('papaya','number',9)];s.color='papaya';s.turn=0;
+s.hands.p0=[choose('papaya','draw2')];s.hands.p1=[choose('river','number',1),choose('leaf','number',2)];s.pile=[choose('papaya','number',9)];s.color='papaya';s.turn=0;
+s.deck=pool.filter(c=>![...s.hands.p0,...s.hands.p1,...s.pile].some(x=>x.id===c.id));
 assert.equal(applyAction(s,'p0',{type:'play',card:s.hands.p0[0].id}),null);assert.equal(s.phase,'play');assert.equal(s.pending.count,2);
-assert.equal(applyAction(s,'p1',{type:'play',card:s.hands.p1[1].id}),null);assert.equal(s.phase,'result');assert.equal(s.winner,'p0');console.log('PASS shield resolves final penalty before scoring');
+assert.equal(applyAction(s,'p1',{type:'play',card:s.hands.p1[0].id}),'這張牌現在不能出');
+assert.equal(applyAction(s,'p1',{type:'draw'}),null);assert.equal(s.phase,'result');assert.equal(s.winner,'p0');assert.equal(s.hands.p1.length,4);invariant(s);
+console.log('PASS: final penalty must be taken before scoring; no shield exception');
+
+// Validate PASS uses the existing skip rule for both directions and every color.
+for(const seats of [2,3,4,10])for(const direction of [-1,1])for(const color of COLORS){
+  const state=newState(players(seats),{seconds:0});startRound(state);
+  const skip=choose(color,'skip'),top=choose(color,'number',3);
+  state.hands.p0=[skip,choose('river','number',5)];state.pile=[top];state.color=color;state.turn=0;state.direction=direction;
+  assert.equal(applyAction(state,'p0',{type:'play',card:skip.id}),null);
+  assert.equal(state.turn,(direction*2+seats)%seats);assert.equal(state.pile.at(-1).kind,'skip');
+}
+const retired=newState(players(2),{seconds:0});startRound(retired);
+retired.turn=0;retired.pending={count:2,kind:'draw2'};retired.hands.p0=[{id:'obsolete',kind:'shield',color:'leaf',value:null}];
+assert.equal(applyAction(retired,'p0',{type:'play',card:'obsolete'}),'這張牌現在不能出');
+assert.equal(retired.pending.count,2);
+console.log('PASS: PASS skips next seat; retired cards cannot cancel penalties');
 
 /** When the last draw card is unavailable, only the current top stays public. */
 const recycleState=newState(players(2),{seconds:0});startRound(recycleState);

@@ -1,8 +1,8 @@
 /** 蕉色接力 R1：純遊戲規則，沒有 DOM、儲存或網路副作用。 */
-export const BUILD = 'BC-R1.0.5';
+export const BUILD = 'BC-R1.0.6';
 export const COLORS = ['papaya','banana','leaf','river'];
 export const COLOR_NAMES = {papaya:'木瓜紅',banana:'香蕉黃',leaf:'嫩葉綠',river:'溪水藍',wild:'彩虹'};
-export const LABELS = {number:'數字',draw2:'蕉雨 +2',reverse:'掉頭',skip:'打盹',shield:'蕉盾',wild:'彩虹果',draw4:'果籃 +4'};
+export const LABELS = {number:'數字',draw2:'蕉雨 +2',reverse:'掉頭',skip:'打盹 PASS',wild:'彩虹果',draw4:'果籃 +4'};
 export const REACTIONS = ['😏 這牌接得住嗎？','😂 笑到香蕉掉了！','😱 手上的牌堆成山！','🍌 賞你一根香蕉！','👏 漂亮！','💪 我還沒輸！','🙈 沒眼看啦！','❤️ 下局再戰！'];
 export const DEFAULT_RULES = {seats:4,stack:'same',seconds:30,challenge:true,lastAction:true};
 export const valueOf = c => c.kind==='number' ? c.value : c.color==='wild' ? 50 : 20;
@@ -15,10 +15,10 @@ export function makeDeck() {
   const cards=[]; const add=(color,kind,value)=>cards.push({id:'c'+cards.length,color,kind,value});
   for(const color of COLORS){
     for(let n=0;n<=9;n++) for(let copy=0;copy<2;copy++)add(color,'number',n);
-    for(const kind of ['draw2','reverse','skip','shield'])add(color,kind,null);
+    for(const kind of ['draw2','reverse','skip'])add(color,kind,null);
   }
   for(let i=0;i<4;i++){add('wild','wild',null);add('wild','draw4',null);}
-  return cards; // 原創 104 張：額外蕉盾可抵消罰抽
+  return cards; // 100 張：四種顏色共 92 張，另有 8 張萬用牌
 }
 export function newState(players,rules={},rng=Math.random,now=Date.now()){
   // Only supported rule keys enter match state, including data from older clients.
@@ -40,11 +40,10 @@ export function startRound(s,rng=Math.random,now=Date.now()){
   const idx=s.deck.findIndex(c=>c.kind==='number');s.pile=[s.deck.splice(idx,1)[0]];s.color=pileTop(s).color;s.turn=(s.round-1)%s.players.length;deadline(s,now);note(s,'第 '+s.round+' 局！搶先清光手牌。');s.revision++;return true;
 }
 export function canPlay(s,id,c){
-  if(!c||s.phase!=='play'||active(s)!==id)return false;
+  if(!c||!Object.hasOwn(LABELS,c.kind)||s.phase!=='play'||active(s)!==id)return false;
   if(s.drawnId&&s.drawnId!==c.id)return false;
   if(!s.rules.lastAction&&handOf(s,id).length===1&&c.kind!=='number')return false;
   if(s.pending){
-    if(c.kind==='shield')return true;
     if(s.rules.stack==='off'||s.pending.endWinner)return false;
     if(s.rules.stack==='same')return c.kind===s.pending.kind;
     return c.kind==='draw2'||c.kind==='draw4';
@@ -78,11 +77,10 @@ function play(s,id,action,now,rng){
     const count=(wasPending?.count||0)+(c.kind==='draw4'?4:2);
     s.pending={count,source:id,kind:c.kind,illegal,challenge:s.rules.challenge&&c.kind==='draw4'&&!wasPending,chained:!!wasPending,endWinner:empty?id:null};
     setOne(s,id);advance(s,now);
-    // 最後一張罰抽仍須完成懲罰/質疑；蕉盾可以救自己但不阻止結算。
+    // 最後一張罰抽仍須完成懲罰/質疑。
     return null;
   }
   s.pending=null;
-  if(wasPending&&c.kind==='shield'){note(s,name(s,id)+' 亮出蕉盾，擋下 '+wasPending.count+' 張！');if(wasPending.endWinner){finish(s,wasPending.endWinner);return null;}}
   if(empty){finish(s,id);return null;}
   setOne(s,id);
   if(c.kind==='reverse'){s.direction*=-1;advance(s,now,s.players.length===2?2:1);}
@@ -126,7 +124,7 @@ export function chooseBotAction(s,id,rng=Math.random){
   if((s.shout?.id===id||hand.length===2&&s.armed!==id)&&rng()<.92)return {type:'shout'};
   if(!valid.length){if(s.pending?.challenge&&rng()<.18)return {type:'challenge'};return {type:s.drawnId?'pass':'draw'};}
   const count=c=>hand.filter(x=>x.color===c).length;
-  const ranked=[...valid].sort((a,b)=>{const rank=c=>c.kind==='shield'&&s.pending?100:c.kind==='draw4'&&hand.some(x=>x.color===s.color)?-20:c.kind==='draw4'?5:c.kind==='wild'?1:c.kind==='number'?6+count(c.color):14;return rank(b)-rank(a);});
+  const ranked=[...valid].sort((a,b)=>{const rank=c=>c.kind==='draw4'&&hand.some(x=>x.color===s.color)?-20:c.kind==='draw4'?5:c.kind==='wild'?1:c.kind==='number'?6+count(c.color):14;return rank(b)-rank(a);});
   const card=ranked[0],color=[...COLORS].sort((a,b)=>count(b)-count(a))[0];
   return {type:'play',card:card.id,color};
 }

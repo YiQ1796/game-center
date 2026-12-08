@@ -159,7 +159,7 @@ select option{background:#fff6dd;color:#3d4d38}
 .playing-card[data-color=leaf]{--number-ink:#34572f}
 .playing-card[data-color=river]{--number-ink:#23587a}
 .playing-card[data-color=wild]{--number-ink:#70496d}
-.card-index,.card-symbol,.card-penalty{
+.card-index,.card-symbol,.card-penalty,.card-pass{
   color:var(--number-ink,#67452e);
   position:absolute;z-index:1;font-family:Georgia,"Noto Serif TC",serif;
   font-weight:900;line-height:1;white-space:nowrap;
@@ -177,6 +177,10 @@ select option{background:#fff6dd;color:#3d4d38}
   width:57%;height:33%;top:56%;
 }
 .card-penalty{left:50%;top:31%;transform:translate(-50%,-50%);font-size:clamp(17px,2.5vw,28px);letter-spacing:-.08em}
+/* PASS is part of the illustrated card medallion, not a footer label. */
+.playing-card[data-kind=skip] .card-special-icon{width:60%;height:38%;top:42%}
+.card-pass{left:50%;top:68%;transform:translate(-50%,-50%);font-size:clamp(11px,1.5vw,19px);letter-spacing:.06em;text-shadow:0 1px 0 #fff8e4}
+.discard-layers .card-pass{font-size:clamp(13px,1.7vw,22px)}
 /* A stationary physical pile: only six visible layers, with the newest card
    resting above the older ones. No side-scrolling or growing layout. */
 .discard-area{display:grid;min-width:0;gap:7px;justify-items:center}
@@ -228,7 +232,6 @@ select option{background:#fff6dd;color:#3d4d38}
 .pile-arrival::before{animation:pile-halo .68s ease-out}
 .pile-arrival .pile-sparkles{animation:pile-sparks .68s ease-out}
 .discard-stack[data-kind=draw2],.discard-stack[data-kind=draw4]{--pile-glow:#ffbc72}
-.discard-stack[data-kind=shield]{--pile-glow:#d5ffc2}
 @keyframes pile-land{
   0%{transform:translate(31%,-29%) rotate(12deg) scale(1.14);opacity:.25}
   60%{transform:translate(0,0) rotate(-2deg) scale(1.055);opacity:1}
@@ -297,6 +300,7 @@ dialog{background:#fff7df;border:2px solid #bf9a51;box-shadow:0 18px 55px #172e2
   .card-symbol{font-size:37px}
   .card-index{font-size:11px}
   .card-penalty{font-size:20px}
+  .card-pass{font-size:12px}
   .mode-heading img{width:43px;height:43px}
   .choice-card-preview{width:27px;height:41px}
   .choices button.choice-option{padding-inline:13px;gap:5px;min-height:60px}
@@ -322,6 +326,7 @@ dialog{background:#fff7df;border:2px solid #bf9a51;box-shadow:0 18px 55px #172e2
   .card-symbol{font-size:30px}
   .card-index{font-size:10px}
   .card-penalty{font-size:17px}
+  .card-pass{font-size:10px}
 }
 @media(prefers-reduced-motion:reduce){.pile-arrival .pile-top,.pile-arrival::before,.pile-arrival .pile-sparkles{animation:none}}
 

@@ -57,7 +57,7 @@ try{
       assert(hero.getBoundingClientRect().width>0&&!document.querySelector('.hero-card'),'old or hidden hero artwork');
       assert(document.documentElement.scrollWidth<=innerWidth+1,'lobby overflow');
       assert(!$('swap')&&!$('pass'),'Removed rules must not appear in settings');
-      const art=['cover','dealer','table','card-back',...['papaya','banana','leaf','river','wild'].map(c=>'face-'+c),...['draw2','reverse','skip','shield','wild','draw4'].map(k=>'symbol-'+k),...['forest','gold','ivory','red','blue','leaf'].map(k=>'button-'+k)];
+      const art=['cover','dealer','table','card-back',...['papaya','banana','leaf','river','wild'].map(c=>'face-'+c),...['draw2','reverse','skip','wild','draw4'].map(k=>'symbol-'+k),...['forest','gold','ivory','red','blue','leaf'].map(k=>'button-'+k)];
       await Promise.all(art.map(name=>{const i=new Image();i.src='./art/v104/'+name+'.webp';return i.decode();}));
       assert(getComputedStyle($('host')).borderImageSource.includes('button-forest.webp'),'host must use illustrated skin');
       assert(getComputedStyle($('solo')).borderImageSource.includes('button-gold.webp'),'solo must use illustrated skin');
@@ -70,6 +70,8 @@ try{
       await Promise.all([...$('hand').querySelectorAll('img')].map(i=>i.decode()));
       assert([...$('hand').children].every(c=>c.querySelector('.card-face')?.naturalWidth===280&&c.querySelector('.card-index-bottom')),'painted card face missing');
       assert(!$('hand').querySelector('.card-footer,.card-portrait,.card-mark'),'old labels or pasted portraits remain');
+      assert(!$('hand').querySelector('[data-kind=shield]'),'retired card still visible');
+      assert($('deck-count').textContent.includes('71 張'),'expected 100-card deck');
       assert(getComputedStyle(document.querySelector('.table-area')).backgroundImage.includes('table.webp'),'painted table missing');
       assert($('draw').querySelector('img').naturalWidth===320,'painted card back missing');
       assert($('discard-layers').children.length===1,'opening card must be on the table');
@@ -112,7 +114,11 @@ try{
     // public count and top card. Move real cards from the draw deck in this fixture.
     const fixture=await evaluate(`(()=>{
       const key='sanmao-banana-session-r1',save=JSON.parse(sessionStorage.getItem(key)),state=save.state;
-      const top=state.pile.pop();state.pile.push(...state.deck.splice(0,28),top);
+      const skipIndex=state.deck.findIndex(c=>c.kind==='skip');
+      if(skipIndex<0)throw Error('Fixture expected a PASS in the draw deck');
+      const skip=state.deck.splice(skipIndex,1)[0];
+      state.pile.push(...state.deck.splice(0,27),skip);state.color=skip.color;
+      state.last={player:state.players[0].id,card:skip,at:Date.now()};
       const count=state.pile.length;
       state.rules.seconds=0;state.turn=0;state.pending=null;state.drawnId=null;
       sessionStorage.setItem(key,JSON.stringify(save));
@@ -123,12 +129,13 @@ try{
     assert.ok(ready,'thick pile fixture failed to restore');
     const thick=await evaluate(`(()=>{
       const root=document.getElementById('discard'),layers=document.getElementById('discard-layers'),cards=[...layers.children];
+      const card=cards.at(-1),pass=card.querySelector('.card-pass'),box=card.getBoundingClientRect(),label=pass?.getBoundingClientRect();
       return {ids:cards.map(c=>c.dataset.card),count:document.getElementById('pile-count').textContent,
-        top:cards.at(-1).classList.contains('pile-top'),noScroll:root.scrollWidth<=root.clientWidth+1,
+        top:cards.at(-1).classList.contains('pile-top'),pass:pass?.textContent,passInside:!!label&&label.x>=box.x&&label.right<=box.right&&label.y>=box.y&&label.bottom<=box.bottom,noScroll:root.scrollWidth<=root.clientWidth+1,
         pageFit:document.documentElement.scrollWidth<=innerWidth+1,animation:root.classList.contains('pile-arrival'),pileWidth:root.clientWidth,pileScrollWidth:root.scrollWidth,pageWidth:document.documentElement.scrollWidth,viewport:innerWidth};
     })()`);
     assert.deepEqual(thick.ids,fixture.ids);
-    assert.equal(thick.count,'桌上 '+fixture.count+' 張');assert.ok(thick.top,'thick pile top not highlighted');assert.ok(thick.noScroll,'thick pile horizontal overflow '+JSON.stringify(thick));assert.ok(thick.pageFit,'viewport overflow '+JSON.stringify(thick));assert.ok(!thick.animation,'thick pile restore replayed an animation');
+    assert.equal(thick.count,'桌上 '+fixture.count+' 張');assert.ok(thick.top,'thick pile top not highlighted');assert.equal(thick.pass,'PASS','skip card needs PASS lettering inside the card');assert.ok(thick.passInside,'PASS text outside card');assert.ok(thick.noScroll,'thick pile horizontal overflow '+JSON.stringify(thick));assert.ok(thick.pageFit,'viewport overflow '+JSON.stringify(thick));assert.ok(!thick.animation,'thick pile restore replayed an animation');
     console.log('PASS: '+fixture.count+' cards represented by a fixed six-layer stack '+width);
   }
   assert.deepEqual(exceptions,[]);

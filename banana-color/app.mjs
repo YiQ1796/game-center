@@ -1,5 +1,5 @@
-import {BUILD,COLORS,COLOR_NAMES,LABELS,REACTIONS,DEFAULT_RULES} from './engine.mjs?v=105';
-import {Room} from './room.mjs?v=105';
+import {BUILD,COLORS,COLOR_NAMES,LABELS,REACTIONS,DEFAULT_RULES} from './engine.mjs?v=106';
+import {Room} from './room.mjs?v=106';
 const $=id=>document.getElementById(id);
 const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
 const ART='./art/v104/';
@@ -20,7 +20,7 @@ function sound(type='card'){
 }
 const screens=['lobby','room','game','result'];
 function screen(id){for(const s of screens)setHidden(s,s!==id);}
-const cardSymbol=c=>c.kind==='number'?String(c.value):({draw2:'+2',draw4:'+4',reverse:'↶',skip:'Ⅱ',shield:'◇',wild:'✦'})[c.kind];
+const cardSymbol=c=>c.kind==='number'?String(c.value):({draw2:'+2',draw4:'+4',reverse:'↶',skip:'Ⅱ',wild:'✦'})[c.kind];
 function card(c,interactive=false,legal=false){
   const n=el(interactive?'button':'div','playing-card'+(legal?' legal':''));
   n.dataset.color=c.color;n.dataset.card=c.id;n.dataset.kind=c.kind;
@@ -33,6 +33,7 @@ function card(c,interactive=false,legal=false){
     n.append(el('span','card-symbol',symbol));
   }else{
     n.append(artImage('symbol-'+c.kind+'.webp','card-special-icon'));
+    if(c.kind==='skip')n.append(el('span','card-pass','PASS'));
     if(c.kind==='draw2'||c.kind==='draw4')n.append(el('span','card-penalty',symbol));
   }
   if(interactive){n.disabled=!legal;n.addEventListener('click',()=>selectCard(c));}
@@ -118,7 +119,7 @@ function renderGame(v){
   $('shout').disabled=!(v.shout?.id===room.id||mine&&v.hand.length===2&&!v.armed);
   $('shout').textContent=v.armed?'🍌 已喊蕉！':'🍌 蕉！';setHidden('catch',!v.shout||v.shout.id===room.id);
   setHidden('challenge-btn',!(mine&&v.pending?.challenge));setHidden('pass-turn',!(mine&&v.drawn));
-  $('hand-hint').textContent=mine?v.pending?'可用蕉盾或合法罰抽牌反擊，也能點牌堆接受罰抽。':v.drawn?'只可出剛抽到的牌，或結束回合。':'亮起的牌可以打出，也可點抽牌堆。':'請等待對手出牌；可使用桌邊喊話。';
+  $('hand-hint').textContent=mine?v.pending?'可用符合規則的罰抽牌反擊，或點牌堆接受罰抽。':v.drawn?'只可出剛抽到的牌，或結束回合。':'亮起的牌可以打出，也可點抽牌堆。':'請等待對手出牌；可使用桌邊喊話。';
   $('effect').textContent=v.pending?'⚡ 累計蕉雨　+'+v.pending.count+' 張':v.log[0]?.text||'';
   const log=$('log');log.replaceChildren(...v.log.map(l=>el('li','',l.text)));
   if(v.last&&v.last.at!==previousLast){if(previousLast!==null)sound(v.pending?'penalty':'card');previousLast=v.last.at;}

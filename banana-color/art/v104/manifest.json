@@ -1,6 +1,6 @@
 {
-  "build": "BC-R1.0.4",
-  "medium": "original hand-painted watercolor style raster illustration (image generation); dynamic numerals are rendered as accessible text",
+  "build": "BC-R1.0.6",
+  "medium": "original hand-painted watercolor style raster illustration (image generation); dynamic numerals are rendered as accessible text; PASS is rendered as card-medallion text",
   "assets": {
     "button-blue.webp": {
       "width": 500,
@@ -103,12 +103,6 @@
       "height": 180,
       "bytes": 18852,
       "sha256": "1aa14f4d148970bf44998a003b7198cb4b760a7dc07f59a427ab879b8b6d7fcb"
-    },
-    "symbol-shield.webp": {
-      "width": 180,
-      "height": 180,
-      "bytes": 14350,
-      "sha256": "94e2353e05fee1103b040d2657e277046cf9964276d5acb3680c1efb87a3ef46"
     },
     "symbol-skip.webp": {
       "width": 180,

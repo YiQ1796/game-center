@@ -1,4 +1,4 @@
-import {BUILD,DEFAULT_RULES,newState,startRound,applyAction,chooseBotAction,viewFor} from './engine.mjs?v=105';
+import {BUILD,DEFAULT_RULES,newState,startRound,applyAction,chooseBotAction,viewFor} from './engine.mjs?v=106';
 const NS='sanmao-banana-r1-';
 const STORE='sanmao-banana-session-r1';
 const BOT_NAMES=['香蕉阿呆','暴走小胖','神偷尾巴','瞌睡猴','蕉界軍師','果園霸王','超級毛球','微笑蕉蕉','樹洞大師'];
@@ -151,12 +151,24 @@ export class Room {
   persist(){if(!this.mode)return;save({build:BUILD,mode:this.mode,id:this.id,token:this.token,name:this.name,code:this.code,rules:this.rules,state:this.state,tokens:this.tokens});}
   resume(){
     const r=read();if(!r||!['solo','host','guest'].includes(r.mode))return false;
-    // The state shape is unchanged. Keep existing local solo rounds while
-    // requiring matching builds for online rooms, so public piles stay synced.
+    // The retired card type changes the deck. Old active solo rounds are
+    // redealt at the same round number; completed wins/scores are retained.
+    // Online peers must join with the same release to avoid rule divergence.
     if(r.build!==BUILD){
-      if(r.mode!=='solo'||!['BC-R1.0.2','BC-R1.0.4'].includes(r.build)||!r.state)return false;
-      r.build=BUILD;r.state.build=BUILD;
-      r.rules=rulesFor(r.rules);r.state.rules=rulesFor(r.state.rules);
+      if(r.mode!=='solo'||!['BC-R1.0.2','BC-R1.0.4','BC-R1.0.5'].includes(r.build)||!r.state)return false;
+      const previous=r.state;
+      r.build=BUILD;r.rules=rulesFor(previous.rules||r.rules);
+      const migrated=newState(previous.players,r.rules);
+      migrated.players=previous.players.map(p=>({...p}));
+      migrated.revision=previous.revision;
+      migrated.round=previous.round;
+      if(previous.phase==='play'){
+        migrated.round=Math.max(0,previous.round-1);
+        startRound(migrated);
+      }else if(previous.phase==='result'){
+        migrated.phase='result';migrated.winner=previous.winner;
+      }
+      r.state=migrated;
     }
     Object.assign(this,r);this.connected=r.mode==='solo';
     if(r.state){for(const p of r.state.players)if(!p.bot&&p.id!==r.id){p.online=false;p.offlineAt=Date.now();}if(this.state.phase==='play'&&this.state.rules.seconds)this.state.deadline=Date.now()+this.state.rules.seconds*1000;this.publish();}

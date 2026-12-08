@@ -52,22 +52,36 @@ try{
 }finally{Math.random=oldRandom;host.room.reset();guest.room.reset();clearInterval(host.room.clockTimer);clearInterval(guest.room.clockTimer);}
 
 /** Old local single-player saves keep their cards; online peers require the new build. */
-for(const previousBuild of ['BC-R1.0.2','BC-R1.0.4']){
+for(const previousBuild of ['BC-R1.0.2','BC-R1.0.4','BC-R1.0.5']){
 const legacySolo=make(),restored=make();
 try{
   legacySolo.room.solo('舊版猴',{seats:2,seconds:0,challenge:true,lastAction:true});
-  const oldState=structuredClone(legacySolo.room.state);oldState.build=previousBuild;oldState.rules.swap=true;oldState.rules.pass=true;
+  const oldState=structuredClone(legacySolo.room.state);oldState.build=previousBuild;oldState.rules.swap=true;oldState.rules.pass=true;oldState.players[0].wins=2;oldState.players[0].score=43;oldState.round=4;oldState.deck.push(...['papaya','banana','leaf','river'].map(color=>({id:'legacy-'+color,kind:'shield',color,value:null})));
   const persisted={build:previousBuild,mode:'solo',id:legacySolo.room.id,token:legacySolo.room.token,name:legacySolo.room.name,code:null,rules:{...legacySolo.room.rules,swap:true,pass:true},state:oldState,tokens:{}};
   sessionStorage.getItem=()=>JSON.stringify(persisted);
   assert.equal(restored.room.resume(),true);
-  assert.equal(restored.view.build,'BC-R1.0.5');
+  assert.equal(restored.view.build,'BC-R1.0.6');
   for(const rule of ['swap','pass']){assert.ok(!(rule in restored.view.rules));assert.ok(!(rule in restored.room.rules));}
-  assert.deepEqual(restored.view.discardPile,oldState.pile);
-  assert.deepEqual(restored.view.hand,oldState.hands[persisted.id]);
-  console.log('PASS: '+previousBuild+' single-player save migrates without losing cards or reviving removed rules');
+  assert.equal(restored.view.round,4);assert.equal(restored.view.players[0].wins,2);assert.equal(restored.view.players[0].score,43);
+  assert.equal(restored.view.hand.length,7);assert.equal(restored.view.discardPile.length,1);
+  const migratedCards=[...restored.room.state.deck,...restored.room.state.pile,...Object.values(restored.room.state.hands).flat()];
+  assert.equal(migratedCards.length,100);assert.equal(new Set(migratedCards.map(c=>c.id)).size,100);assert.ok(migratedCards.every(c=>c.kind!=='shield'));
+  console.log('PASS: '+previousBuild+' previous active round redeals at same round, with statistics intact');
 }finally{
   sessionStorage.getItem=()=>null;
   legacySolo.room.reset();restored.room.reset();clearInterval(legacySolo.room.clockTimer);clearInterval(restored.room.clockTimer);
 }
 
 }
+
+// Completed matches retain their results and next-round ability, rather than redealing.
+const completed=make(),saved=make();
+try{
+  completed.room.solo('已結算猴',{seats:2,seconds:0,challenge:true,lastAction:true});
+  const old=structuredClone(completed.room.state);old.build='BC-R1.0.5';old.round=5;old.phase='result';old.winner=completed.room.id;old.players[0].wins=3;old.players[0].score=105;
+  sessionStorage.getItem=()=>JSON.stringify({build:'BC-R1.0.5',mode:'solo',id:completed.room.id,token:completed.room.token,name:completed.room.name,code:null,rules:completed.room.rules,state:old,tokens:{}});
+  assert.equal(saved.room.resume(),true);assert.equal(saved.view.phase,'result');assert.equal(saved.view.round,5);assert.equal(saved.view.winner,old.winner);assert.equal(saved.view.players[0].score,105);
+  saved.room.start();assert.equal(saved.view.phase,'play');assert.equal(saved.view.round,6);assert.equal(saved.view.players[0].wins,3);
+  assert.equal(saved.room.state.deck.length+saved.room.state.pile.length+Object.values(saved.room.state.hands).flat().length,100);
+  console.log('PASS: migrated completed rounds preserve results and can start another match');
+}finally{sessionStorage.getItem=()=>null;completed.room.reset();saved.room.reset();clearInterval(completed.room.clockTimer);clearInterval(saved.room.clockTimer);}
