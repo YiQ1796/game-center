@@ -93,7 +93,12 @@ function renderDiscard(v){
     root.dataset.signature=signature;root.dataset.round=String(v.round);root.dataset.play=playKey;
     root.dataset.kind=top?.kind||'number';root.dataset.color=v.color||top?.color||'leaf';
     $('pile-count').textContent='桌上 '+cards.length+' 張';
-    if(animate)root.classList.add('pile-arrival');
+    if(animate){
+      // Flush the removed class: the halo and sparkles must restart on every play,
+      // even when a second player acts before the previous effect has finished.
+      void root.offsetWidth;
+      root.classList.add('pile-arrival');
+    }
   }
   const player=last&&v.players.find(p=>p.id===last.player);
   $('latest-player').textContent=player?(player.id===room.id?'你':player.name):'開局牌';
