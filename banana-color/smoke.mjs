@@ -125,10 +125,10 @@ try{
       const root=document.getElementById('discard'),layers=document.getElementById('discard-layers'),cards=[...layers.children];
       return {ids:cards.map(c=>c.dataset.card),count:document.getElementById('pile-count').textContent,
         top:cards.at(-1).classList.contains('pile-top'),noScroll:root.scrollWidth<=root.clientWidth+1,
-        pageFit:document.documentElement.scrollWidth<=innerWidth+1,animation:root.classList.contains('pile-arrival')};
+        pageFit:document.documentElement.scrollWidth<=innerWidth+1,animation:root.classList.contains('pile-arrival'),pileWidth:root.clientWidth,pileScrollWidth:root.scrollWidth,pageWidth:document.documentElement.scrollWidth,viewport:innerWidth};
     })()`);
     assert.deepEqual(thick.ids,fixture.ids);
-    assert.equal(thick.count,'桌上 '+fixture.count+' 張');assert.ok(thick.top&&thick.noScroll&&thick.pageFit&&!thick.animation);
+    assert.equal(thick.count,'桌上 '+fixture.count+' 張');assert.ok(thick.top,'thick pile top not highlighted');assert.ok(thick.noScroll,'thick pile horizontal overflow '+JSON.stringify(thick));assert.ok(thick.pageFit,'viewport overflow '+JSON.stringify(thick));assert.ok(!thick.animation,'thick pile restore replayed an animation');
     console.log('PASS: '+fixture.count+' cards represented by a fixed six-layer stack '+width);
   }
   assert.deepEqual(exceptions,[]);

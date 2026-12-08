@@ -186,14 +186,14 @@ select option{background:#fff6dd;color:#3d4d38}
   --pile-stage-width:calc(var(--pile-card-width) + 64px);
   position:relative;isolation:isolate;
   width:var(--pile-stage-width);height:calc(var(--pile-card-width)*1.5 + 34px);
-  overflow:visible;display:grid;place-items:center;
+  overflow:clip;display:grid;place-items:center;
 }
 .discard-stack[data-color=papaya]{--pile-glow:#ffae83}
 .discard-stack[data-color=banana]{--pile-glow:#ffe091}
 .discard-stack[data-color=leaf]{--pile-glow:#cbea9f}
 .discard-stack[data-color=river]{--pile-glow:#a9e0fa}
 .discard-stack::before{
-  content:"";position:absolute;inset:9% -5%;
+  content:"";position:absolute;inset:9% 0;
   background:radial-gradient(ellipse,var(--pile-glow) 0%,transparent 67%);
   opacity:.19;filter:blur(10px);pointer-events:none;z-index:-1;
 }
