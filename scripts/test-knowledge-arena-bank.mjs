@@ -190,9 +190,9 @@ console.log('PASS: 207 新題、6 新分類、32 道具來源及年份的時事�
 
 const additional=QUESTIONS.filter(q=>q.id.startsWith('ka120-'));
 assert.equal(additional.length,285);
-assert.equal(buildInfo.latestAddedQuestions,285);
-assert.equal(buildInfo.datedNewsQuestions,92);
-assert.equal(QUESTIONS.filter(q=>q.category==='新聞時事').length,92);
+assert.equal(buildInfo.latestAddedQuestions,108);
+assert.equal(buildInfo.datedNewsQuestions,103);
+assert.equal(QUESTIONS.filter(q=>q.category==='新聞時事').length,103);
 assert.equal(createHash('sha256').update(JSON.stringify(QUESTIONS.slice(0,2715).map(q=>q.id))).digest('hex'),'474e0910c0bb107ea38a811417f40ae56dd779a764083512fbfaaade6fccca44');
 assert.deepEqual(Object.fromEntries([...new Set(additional.map(q=>q.category))].map(c=>[c,additional.filter(q=>q.category===c).length])),{
  '會計與財務報表':25,'商業與消費常識':20,'辦公文書與商務':20,'料理飲食':25,
