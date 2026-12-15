@@ -3,7 +3,7 @@ import {fitQuestionScroll} from '../knowledge-arena/mobile-viewport.mjs';
 import assert from 'node:assert/strict';
 import {familyOfCategory,QUESTION_FAMILIES} from '../knowledge-arena/question-families.mjs';
 import {QUESTIONS} from '../knowledge-arena/questions.mjs';
-import {STAGES,buildDeck,createMatch,advance,submitAnswer,publicView,pointsForAnswer,streakMultiplier,winner,ROUND_COUNT,ANSWER_MS,REVEAL_MS,rememberQuestions,encodeSeen,decodeSeen} from '../knowledge-arena/core.mjs';
+import {STAGES,buildDeck,createMatch,advance,submitAnswer,publicView,pointsForAnswer,streakMultiplier,winner,ROUND_COUNT,ANSWER_MS,REVEAL_MS,rememberQuestions,encodeSeen,decodeSeen,RECENT_QUESTION_LIMIT} from '../knowledge-arena/core.mjs';
 assert.equal(STAGES.length,1);assert.equal(STAGES[0].fee,0);
 const allIds=QUESTIONS.map(q=>q.id);
 const newId=new Set(QUESTIONS.filter(q=>q.id.startsWith('ka120-')).map(q=>q.id));
@@ -11,7 +11,11 @@ const categoryHits=new Map(),answerSlots=[0,0,0,0];let expandedHits=0;
 assert.deepEqual(decodeSeen('ff'.repeat(Math.ceil(2008/8))),[],'old bitmap must not be read with v6 layout');
 assert.deepEqual(decodeSeen('ff'.repeat(Math.ceil(2715/8))),[],'KA-110 bitmap must not be read with v9 layout');
 assert.deepEqual(decodeSeen(encodeSeen(allIds)),allIds);
-assert.equal(encodeSeen(allIds).length,750);
+assert.equal(encodeSeen(allIds).length,Math.ceil(allIds.length/8)*2+1+RECENT_QUESTION_LIMIT*3);
+assert.deepEqual(decodeSeen(encodeSeen(allIds.slice().reverse())).slice(-RECENT_QUESTION_LIMIT),allIds.slice().reverse().slice(-RECENT_QUESTION_LIMIT));
+assert.deepEqual(decodeSeen(encodeSeen([])),[]);
+assert.deepEqual(decodeSeen(encodeSeen(allIds.slice(0,12))),allIds.slice(0,12));
+assert.deepEqual(decodeSeen(encodeSeen(allIds)+':bad'),[]);
 assert.ok(encodeSeen(allIds).length<1000);
 assert.deepEqual(decodeSeen('bad'),[]);
 let seed=3170;
@@ -47,12 +51,19 @@ while(seen.length+ROUND_COUNT<=QUESTIONS.length){
  assert.ok(ids.every(id=>!seen.includes(id)));
  seen=rememberQuestions(seen,ids);
 }
-assert.equal(seen.length,3000,'all 375 matches exhaust the bank without repeats');
+assert.equal(seen.length,Math.floor(QUESTIONS.length/ROUND_COUNT)*ROUND_COUNT,'every complete fresh match is ID-unique');
 let deck=buildDeck('arena',random,seen);
 assert.equal(deck.length,8);
 assert.ok(allIds.filter(id=>!seen.includes(id)).every(id=>deck.some(q=>q.id===id)));
 seen=rememberQuestions(seen,deck.map(q=>q.id));assert.equal(seen.length,QUESTIONS.length);
-assert.ok(buildDeck('arena',random,seen).every(q=>seen.slice(0,16).includes(q.id)));
+assert.ok(buildDeck('arena',random,seen).every(q=>seen.slice(0,64).includes(q.id)));
+for(let i=0;i<100;i++){
+ const recent=new Set(seen.slice(-RECENT_QUESTION_LIMIT));
+ const recycle=buildDeck('arena',random,seen);
+ assert.ok(recycle.every(q=>!recent.has(q.id)),'avoid recent IDs after bank exhaustion');
+ assert.equal(new Set(recycle.map(q=>q.id)).size,ROUND_COUNT);
+ seen=rememberQuestions(seen,recycle.map(q=>q.id));
+}
 deck=buildDeck('arena',random,[],allIds.slice(0,500));
 assert.ok(deck.every(q=>!allIds.slice(0,500).includes(q.id)));
 // Distinct seen histories: first 8 jointly unseen; once exhausted, both players
@@ -61,13 +72,27 @@ const hostKnown=allIds.slice(0,-20),guestKnown=allIds.slice(20,-8);
 deck=buildDeck('arena',random,hostKnown,guestKnown);
 assert.ok(deck.every(q=>allIds.slice(-8).includes(q.id)));
 const hostAll=allIds.slice(),guestAlmostAll=allIds.slice(0,-8);
-deck=buildDeck('arena',random,hostAll,guestAlmostAll);
-assert.deepEqual(new Set(deck.map(q=>q.id)),new Set(allIds.slice(-8)));
-deck=buildDeck('arena',random,guestAlmostAll,hostAll);
-assert.deepEqual(new Set(deck.map(q=>q.id)),new Set(allIds.slice(-8)));
-const legacySeen=allIds.slice(0,2715);
+const bothRecent=new Set([...hostAll.slice(-RECENT_QUESTION_LIMIT),...guestAlmostAll.slice(-RECENT_QUESTION_LIMIT)]);
+for(const [h,g] of [[hostAll,guestAlmostAll],[guestAlmostAll,hostAll]]){
+ deck=buildDeck('arena',random,h,g);
+ assert.ok(deck.every(q=>!bothRecent.has(q.id)),'avoid both recent histories even when one side has unseen questions');
+}
+// The one-sided unseen tier still wins when those IDs are not recent.
+const oldestOnHost=[...allIds.slice(-8),...allIds.slice(0,-8)];
+for(const [h,g] of [[oldestOnHost,guestAlmostAll],[guestAlmostAll,oldestOnHost]]){
+ deck=buildDeck('arena',random,h,g);
+ assert.deepEqual(new Set(deck.map(q=>q.id)),new Set(allIds.slice(-8)));
+}
+const legacySeen=allIds.slice(0,3000);
 deck=buildDeck('arena',random,legacySeen,legacySeen);
-assert.ok(deck.every(q=>newId.has(q.id)));
+assert.ok(deck.every(q=>q.id.startsWith('ka140-')));
+// A recently encountered generated geography/chemistry template and its
+// reverse fact must not be selected while alternative questions exist.
+const recentTemplates=['geo-cont-JP','chem-symbol-26'];
+for(let i=0;i<100;i++){
+ const varied=buildDeck('arena',random,recentTemplates);
+ assert.ok(varied.every(q=>!q.id.startsWith('geo-cont-')&&!q.id.startsWith('chem-symbol-')&&q.id!=='chem-number-26'));
+}
 assert.deepEqual(rememberQuestions(legacySeen,deck.map(q=>q.id)).slice(0,legacySeen.length),legacySeen);
 assert.deepEqual([1,2,3,4,5,6].map(streakMultiplier),[1,1.25,1.5,1.75,2,2]);
 assert.equal(pointsForAnswer(0,1),1000);assert.equal(ANSWER_MS,7000);assert.equal(pointsForAnswer(3500,2),938);assert.equal(pointsForAnswer(6999,5,true),2000);
