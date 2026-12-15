@@ -76,11 +76,11 @@ window.SANMAO_GAMES = Object.freeze([
     id: 'knowledge-arena',
     name: '猴三毛・腦力擂台',
     category: '限時知識競技・好友對戰',
-    summary: '3,000 題・65 領域免費知識競技，與好友搶答、贏取香蕉幣，收藏會說話的猴三毛造型！',
+    summary: '3,108 題・65 領域免費知識競技，與好友搶答、贏取香蕉幣，收藏會說話的猴三毛造型！',
     image: 'knowledge-arena/knowledge-cover.webp',
     imageAlt: '學者猴三毛在書房翻閱知識典籍',
     status: 'beta',
-    url: 'https://yiq1796.github.io/game-center/knowledge-arena/?v=130.1'
+    url: 'https://yiq1796.github.io/game-center/knowledge-arena/?v=140'
   }),
   Object.freeze({
     id: 'banana-color',
