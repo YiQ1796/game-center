@@ -5,7 +5,7 @@ import {QUESTION_CORRECTIONS} from '../knowledge-arena/question-corrections-110.
 import {QUESTIONS} from '../knowledge-arena/questions.mjs';
 import {COUNTRIES,ELEMENTS,VOCABULARY,IDIOMS,FACTS} from '../knowledge-arena/question-data.mjs';
 
-assert.equal(QUESTIONS.length,3000);
+assert.equal(QUESTIONS.length,3108);
 const buildInfo=JSON.parse(readFileSync(new URL('../knowledge-arena/build-info.json',import.meta.url),'utf8'));
 assert.equal(buildInfo.questionCount,QUESTIONS.length);
 assert.equal(buildInfo.categoryCount,new Set(QUESTIONS.map(q=>q.category)).size);
@@ -218,3 +218,11 @@ commerce120(1,(30+20-35)+'件');commerce120(2,((1200-960)/1200*100)+'%');
 commerce120(3,(100-75)+'元');commerce120(4,(100*12)+'元');commerce120(5,(24*6)+'瓶');
 commerce120(6,(20*7)+'個');commerce120(8,(90-60-10)+'元');
 console.log('PASS: KA-120 新增 285 題，12 個細分類，60 道具年份與來源的時事題，14 道新增會計商務計算獨立驗算；原 2715 題 ID 與順序完整保留');
+
+const questions140=QUESTIONS.filter(q=>q.id.startsWith('ka140-'));
+assert.equal(questions140.length,108);
+assert.ok(QUESTIONS.slice(0,3000).every(q=>!q.id.startsWith('ka140-')));
+assert.equal(questions140.filter(q=>q.category==='電腦組裝').length,30);
+assert.equal(questions140.filter(q=>q.category==='新聞時事').length,11);
+assert.ok(questions140.filter(q=>q.category==='新聞時事').every(q=>q.prompt.includes('2026')&&q.source.startsWith('https://')));
+console.log('PASS: KA-140 adds 108 new questions, 30 hardware and 11 dated official-source news questions');
