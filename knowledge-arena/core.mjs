@@ -72,7 +72,14 @@ const byId=new Map(QUESTIONS.map(q=>[q.id,q]));
 const conceptKeys=new Map(QUESTIONS.map(q=>{
   const answer=canonical(q.answer),keys=['p:'+canonical(q.prompt)];
   if(answer.length>=3&&!/\d/.test(answer)&&!genericAnswer.test(answer))
-    keys.push('a:'+q.category+':'+answer);
+    keys.push('a:'+familyOfCategory(q.category)+':'+answer);
+  // Generated question templates are intentionally varied across recent games.
+  // Reverse questions about the same element or SI prefix also share a key.
+  const template=q.id.match(/^(geo-(?:cap|cont)|chem-(?:number|symbol)|si-(?:power|symbol)|math-[a-z]+)-(.+)$/);
+  if(template){
+    keys.push('t:'+template[1]);
+    if(/^(?:chem|si)-/.test(template[1]))keys.push('f:'+template[1].split('-')[0]+':'+template[2]);
+  }
   return [q.id,keys];
 }));
 const hasConcept=(q,keys)=>conceptKeys.get(q.id).some(key=>keys.has(key));
