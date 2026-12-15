@@ -1,3 +1,4 @@
+import {ARENA_140_QUESTIONS} from './arena-questions-140.mjs?v=140';
 import {ARENA_120_QUESTIONS} from './arena-questions-120.mjs?v=120';
 import {ARENA_110_QUESTIONS} from './arena-questions-110.mjs?v=110.3';
 import {QUESTION_CORRECTIONS} from './question-corrections-110.mjs?v=110';
@@ -110,7 +111,7 @@ const LEGACY_QUESTIONS = entries.map(([category, prompt, answer, ...rest], i) =>
   return Object.freeze({id: 'q'+String(i+1).padStart(3,'0'), category, prompt, answer, distractors:[d1,d2,d3], difficulty, explanation});
 });
 
-const baseQuestions=[...LEGACY_QUESTIONS,...EXTRA_QUESTIONS,...EXPANDED_QUESTIONS,...ARENA_090_QUESTIONS,...ARENA_110_QUESTIONS,...ARENA_120_QUESTIONS];
+const baseQuestions=[...LEGACY_QUESTIONS,...EXTRA_QUESTIONS,...EXPANDED_QUESTIONS,...ARENA_090_QUESTIONS,...ARENA_110_QUESTIONS,...ARENA_120_QUESTIONS,...ARENA_140_QUESTIONS];
 const knownIds=new Set(baseQuestions.map(q=>q.id));
 for(const id of Object.keys(QUESTION_CORRECTIONS)){
   if(!knownIds.has(id))throw new Error('Unknown audited question ID: '+id);
