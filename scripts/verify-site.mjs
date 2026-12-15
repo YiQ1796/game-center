@@ -19,7 +19,7 @@ const expected = new Map([
   ['one-a-two-b', 'https://yiq1796.github.io/game-center/one-a-two-b/'],
   ['stack-battle', 'https://yiq1796.github.io/game-center/stack-battle/'],
   ['orchard-survival', 'https://yiq1796.github.io/game-center/orchard-survival/'],
-  ['knowledge-arena', 'https://yiq1796.github.io/game-center/knowledge-arena/?v=130.1'],
+  ['knowledge-arena', 'https://yiq1796.github.io/game-center/knowledge-arena/?v=140'],
   ['banana-color', 'https://yiq1796.github.io/game-center/banana-color/?v=106'],
 ]);
 assert.equal(games.length, expected.size, 'Expected one card per game');
@@ -58,9 +58,9 @@ for (const game of games) {
     assert.equal(game.image, 'knowledge-arena/knowledge-cover.webp');
     assert.ok(existsSync(resolve(root,game.image)));
     assert.ok(existsSync(resolve(root,'knowledge-arena/art/academy-scholar.webp')));
-    assert.match(read('knowledge-arena/index.html'), /KA-130/);
-    assert.equal(JSON.parse(read('knowledge-arena/build-info.json')).build,'KA-130');
-    for(const file of ['app.mjs','audio-director.mjs','audio/cue-timing.mjs','mobile-viewport.mjs','series-stats.mjs','question-corrections-110.mjs','result-summary.mjs','core.mjs','reactions.mjs','avatar-motion.mjs','reaction-art.mjs','taunt-effects.mjs','taunt-props.mjs','victory-effects.mjs','arena-questions-120.mjs','arena-question-data-120.mjs','arena-questions-110.mjs','arena-question-data-110.mjs','question-families.mjs','arena-questions-090.mjs','arena-question-data-090.mjs','skins.mjs','questions.mjs','question-bank.mjs','question-data.mjs','expanded-questions.mjs','expanded-question-data.mjs','peer-room.mjs','relay-transport.mjs']) execFileSync(process.execPath,['--check',resolve(root,'knowledge-arena',file)]);
+    assert.match(read('knowledge-arena/index.html'), /KA-140/);
+    assert.equal(JSON.parse(read('knowledge-arena/build-info.json')).build,'KA-140');
+    for(const file of ['app.mjs','audio-director.mjs','audio/cue-timing.mjs','mobile-viewport.mjs','series-stats.mjs','question-corrections-110.mjs','result-summary.mjs','core.mjs','reactions.mjs','avatar-motion.mjs','reaction-art.mjs','taunt-effects.mjs','taunt-props.mjs','victory-effects.mjs','arena-questions-140.mjs','arena-questions-120.mjs','arena-question-data-120.mjs','arena-questions-110.mjs','arena-question-data-110.mjs','question-families.mjs','arena-questions-090.mjs','arena-question-data-090.mjs','skins.mjs','questions.mjs','question-bank.mjs','question-data.mjs','expanded-questions.mjs','expanded-question-data.mjs','peer-room.mjs','relay-transport.mjs']) execFileSync(process.execPath,['--check',resolve(root,'knowledge-arena',file)]);
   } else if (game.id === 'banana-color') {
     assert.equal(game.status, 'beta');
     assert.equal(game.image, 'banana-color/art/v104/cover.webp');
