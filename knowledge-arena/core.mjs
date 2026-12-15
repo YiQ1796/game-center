@@ -1,8 +1,8 @@
-import { QUESTIONS } from './questions.mjs?v=120';
+import { QUESTIONS } from './questions.mjs?v=140';
 import {familyOfCategory} from './question-families.mjs?v=110.3';
 import {normalizeSkin} from './skins.mjs?v=050';
-export const BUILD='KA-130';
-export const PROTOCOL='sanmao-knowledge-v9';
+export const BUILD='KA-140';
+export const PROTOCOL='sanmao-knowledge-v10';
 export const ROUND_COUNT=8;
 export const ANSWER_MS=7000;
 export const REVEAL_MS=3000;
@@ -33,71 +33,109 @@ export function rememberQuestions(history,ids){
   const recent=normalizeSeen(ids), recentSet=new Set(recent);
   return [...normalizeSeen(history).filter(id=>!recentSet.has(id)),...recent];
 }
-// The same protocol version shares a fixed question ordering. Compact presence
-// encoding keeps even an exhausted bank well below the encrypted relay limit.
+// Full history bitmap plus ordered recent IDs. Both peers use the same
+// append-only bank and protocol, keeping payload small without losing recency.
+export const RECENT_QUESTION_LIMIT=64;
+const questionIndex=new Map(QUESTIONS.map((q,i)=>[q.id,i]));
+const bitmapLength=Math.ceil(QUESTIONS.length/8)*2;
+const indexWidth=Math.max(3,(QUESTIONS.length-1).toString(36).length);
 export function encodeSeen(history){
-  const seen=new Set(normalizeSeen(history)),bytes=new Uint8Array(Math.ceil(QUESTIONS.length/8));
-  QUESTIONS.forEach((q,i)=>{if(seen.has(q.id))bytes[i>>3]|=1<<(i%8);});
-  return Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
+  const ordered=normalizeSeen(history),bytes=new Uint8Array(bitmapLength/2);
+  for(const id of ordered){const i=questionIndex.get(id);bytes[i>>3]|=1<<(i%8);}
+  const bitmap=Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
+  const tail=ordered.slice(-RECENT_QUESTION_LIMIT).map(id=>questionIndex.get(id).toString(36).padStart(indexWidth,'0')).join('');
+  return bitmap+':'+tail;
 }
 export function decodeSeen(encoded){
-  const size=Math.ceil(QUESTIONS.length/8)*2;
-  if(typeof encoded!=='string'||encoded.length!==size||!/^[a-f0-9]+$/.test(encoded))return [];
-  const bytes=encoded.match(/../g).map(b=>parseInt(b,16));
-  return QUESTIONS.filter((q,i)=>bytes[i>>3]&(1<<(i%8))).map(q=>q.id);
+  if(typeof encoded!=='string')return [];
+  const parts=encoded.split(':');
+  if(parts.length!==2)return [];
+  const [bitmap,tail]=parts;
+  if(bitmap.length!==bitmapLength||!/^[a-f0-9]+$/.test(bitmap)||!/^[a-z0-9]*$/.test(tail)||tail.length%indexWidth!==0||tail.length>RECENT_QUESTION_LIMIT*indexWidth)return [];
+  const bytes=bitmap.match(/../g).map(b=>parseInt(b,16));
+  const ids=QUESTIONS.filter((q,i)=>bytes[i>>3]&(1<<(i%8))).map(q=>q.id);
+  const seenSet=new Set(ids),recent=[];
+  for(let offset=0;offset<tail.length;offset+=indexWidth){
+    const i=parseInt(tail.slice(offset,offset+indexWidth),36),id=QUESTIONS[i]?.id;
+    if(!id||!seenSet.has(id)||recent.includes(id))return [];
+    recent.push(id);
+  }
+  if(recent.length!==Math.min(ids.length,RECENT_QUESTION_LIMIT))return [];
+  const recentSet=new Set(recent);
+  return [...ids.filter(id=>!recentSet.has(id)),...recent];
 }
-// Prioritize questions unfamiliar to both players; never repeat an ID in one match.
-// After exhaustion, recycle least recently seen questions instead of clearing history.
+const canonical=value=>String(value).normalize('NFKC').toLowerCase().replace(/[\p{P}\p{Z}\s]/gu,'');
+const genericAnswer=/^(?:是|否|能|不能|可以|不可以|不一定|不必然|增加|減少|不變|相同|不同|提高|降低|變快|變慢|皆可|以上皆是|以上皆非|無法判斷|正確|錯誤)/u;
+// Soft concept grouping, not permanent deletion. Exact normalized prompts and
+// sufficiently specific repeated answers in a subcategory are deprioritized.
+const byId=new Map(QUESTIONS.map(q=>[q.id,q]));
+const conceptKeys=new Map(QUESTIONS.map(q=>{
+  const answer=canonical(q.answer),keys=['p:'+canonical(q.prompt)];
+  if(answer.length>=3&&!/\d/.test(answer)&&!genericAnswer.test(answer))
+    keys.push('a:'+q.category+':'+answer);
+  return [q.id,keys];
+}));
+const hasConcept=(q,keys)=>conceptKeys.get(q.id).some(key=>keys.has(key));
+const addConcept=(q,keys)=>{for(const key of conceptKeys.get(q.id))keys.add(key);};
 export function buildDeck(stageId,random=Math.random,seenIds=[],guestSeenIds=[]){
   const hostSeen=normalizeSeen(seenIds),guestSeen=normalizeSeen(guestSeenIds);
   const hostSet=new Set(hostSeen),guestSet=new Set(guestSeen);
+  const recentIds=new Set([...hostSeen.slice(-RECENT_QUESTION_LIMIT),...guestSeen.slice(-RECENT_QUESTION_LIMIT)]);
+  const recentConcepts=new Set(),selectedConcepts=new Set();
+  for(const id of recentIds)addConcept(byId.get(id),recentConcepts);
   const chosen=[],categories=new Set(),families=new Set(),selectedIds=new Set();
-  function take(pool,randomizeCategories=true){
+  function take(pool,{protectConcepts=true,randomizeCategories=true}={}){
     if(chosen.length>=ROUND_COUNT)return;
     const groups=new Map();
     for(const q of pool){
-      if(selectedIds.has(q.id))continue;
+      if(selectedIds.has(q.id)||(protectConcepts&&hasConcept(q,recentConcepts)))continue;
       if(!groups.has(q.category))groups.set(q.category,[]);
       groups.get(q.category).push(q);
     }
     const groupOrder=randomizeCategories?shuffle([...groups.keys()],random):[...groups.keys()];
-    function select(category){
-      const question=groups.get(category).shift();
-      if(!question)return;
-      chosen.push(question);selectedIds.add(question.id);
-      categories.add(category);families.add(familyOfCategory(category));
+    function select(q){
+      if(selectedIds.has(q.id)||(protectConcepts&&hasConcept(q,selectedConcepts)))return false;
+      chosen.push(q);selectedIds.add(q.id);addConcept(q,selectedConcepts);
+      categories.add(q.category);families.add(familyOfCategory(q.category));return true;
     }
-    // First pass: one question per broad domain. Random category order gives
-    // each available subcategory an equal chance inside its family.
+    function selectCategory(category){
+      const items=groups.get(category);
+      const index=items.findIndex(q=>!selectedIds.has(q.id)&&(!protectConcepts||!hasConcept(q,selectedConcepts)));
+      if(index!==-1)select(items.splice(index,1)[0]);
+    }
     for(const category of groupOrder){
       if(chosen.length===ROUND_COUNT)return;
-      if(!families.has(familyOfCategory(category)))select(category);
+      if(!families.has(familyOfCategory(category)))selectCategory(category);
     }
-    // If a family has no questions at this history tier, keep unseen
-    // questions ahead of repeats and prefer still-unrepresented categories.
     for(const category of groupOrder){
       if(chosen.length===ROUND_COUNT)return;
-      if(!categories.has(category))select(category);
+      if(!categories.has(category))selectCategory(category);
     }
     const remaining=[...groups.values()].flat();
     for(const q of (randomizeCategories?shuffle(remaining,random):remaining)){
       if(chosen.length===ROUND_COUNT)return;
-      if(selectedIds.has(q.id))continue;
-      chosen.push(q);selectedIds.add(q.id);
-      categories.add(q.category);families.add(familyOfCategory(q.category));
+      select(q);
     }
   }
-  take(shuffle(QUESTIONS.filter(q=>!hostSet.has(q.id)&&!guestSet.has(q.id)),random));
-  // Symmetric fallback: if shared-unseen runs short, either player may still
-  // receive a new question. Neither side's history is privileged.
-  if(chosen.length<ROUND_COUNT&&guestSeen.length) take(shuffle(QUESTIONS.filter(q=>hostSet.has(q.id)!==guestSet.has(q.id)),random));
+  const unseen=shuffle(QUESTIONS.filter(q=>!hostSet.has(q.id)&&!guestSet.has(q.id)),random);
+  take(unseen);
+  take(unseen,{protectConcepts:false});
   if(chosen.length<ROUND_COUNT){
-    const byId=new Map(QUESTIONS.map(q=>[q.id,q]));
-    // Recycle from the oldest sixteen shared questions, preserving diversity.
-    const oldest=hostSeen.filter(id=>guestSet.has(id)).slice(0,ROUND_COUNT*2).map(id=>byId.get(id));
-    // Solo mode has no guest history: everything may already be seen by host.
-    if(!guestSeen.length) oldest.push(...hostSeen.slice(0,ROUND_COUNT*2).map(id=>byId.get(id)));
-    take(oldest,false);
+    const oneSeen=guestSeen.length?shuffle(QUESTIONS.filter(q=>hostSet.has(q.id)!==guestSet.has(q.id)),random):[];
+    const olderOne=oneSeen.filter(q=>!recentIds.has(q.id));
+    take(olderOne);
+    take(olderOne,{protectConcepts:false});
+    const hostOrder=new Map(hostSeen.map((id,i)=>[id,i-hostSeen.length]));
+    const guestOrder=new Map(guestSeen.map((id,i)=>[id,i-guestSeen.length]));
+    const olderShared=QUESTIONS.filter(q=>hostSet.has(q.id)&&(!guestSeen.length||guestSet.has(q.id))&&!recentIds.has(q.id));
+    const age=q=>Math.max(hostOrder.get(q.id)??-Infinity,guestOrder.get(q.id)??-Infinity);
+    olderShared.sort((a,b)=>age(a)-age(b));
+    const oldest=olderShared.slice(0,ROUND_COUNT*8);
+    take(shuffle(oldest,random));
+    take(oldest,{protectConcepts:false,randomizeCategories:false});
+    take(olderShared,{protectConcepts:false,randomizeCategories:false});
+    take(oneSeen,{protectConcepts:false});
+    take(shuffle(QUESTIONS,random),{protectConcepts:false});
   }
   return shuffle(chosen,random).map(q=>{
     const choices=shuffle([q.answer,...q.distractors],random);
