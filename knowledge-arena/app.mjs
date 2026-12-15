@@ -3,7 +3,7 @@ import {emptySeries,normalizeSeries,recordFinishedMatch,seriesLeader} from './se
 import {captureQuestionViewport,restoreQuestionViewport,settleQuestionViewport} from './mobile-viewport.mjs?v=110.2';
 import {renderResultSummary} from './result-summary.mjs?v=100';
 import {mirroredForSide,preloadAvatarArt} from './avatar-motion.mjs?v=100';
-import {BUILD,PROTOCOL,STAGES,ROUND_COUNT,ANSWER_MS,TOTAL_QUESTIONS,TOTAL_CATEGORIES,normalizeSeen,rememberQuestions,encodeSeen,decodeSeen,stageById,validRoomCode,cleanName,streakMultiplier,createMatch,advance,submitAnswer,publicView} from './core.mjs?v=130';
+import {BUILD,PROTOCOL,STAGES,ROUND_COUNT,ANSWER_MS,TOTAL_QUESTIONS,TOTAL_CATEGORIES,normalizeSeen,rememberQuestions,encodeSeen,decodeSeen,stageById,validRoomCode,cleanName,streakMultiplier,createMatch,advance,submitAnswer,publicView} from './core.mjs?v=140';
 import {ReactionDirector,reactionSpeech} from './reactions.mjs?v=100';
 import {SKINS,DEFAULT_SKIN,WIN_REWARD,getSkin,normalizeSkin,normalizeInventory,selectSkin,resultReward} from './skins.mjs?v=070';
 import {preloadReactionArt} from './reaction-art.mjs?v=050';
@@ -33,7 +33,7 @@ const setHidden=(id,hidden)=>$(id).hidden=hidden;
 const now=()=>Date.now();
 const uid=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
 const roomId=()=>String(crypto.getRandomValues(new Uint32Array(1))[0]%1000000).padStart(6,'0');
-const NAME_KEY='sanmao:knowledge:profile:v1',SESSION_KEY='sanmao:knowledge:room:v9',WALLET_KEY='sanmao:knowledge:wallet:v1',SEEN_KEY='sanmao:knowledge:seen:v2';
+const NAME_KEY='sanmao:knowledge:profile:v1',SESSION_KEY='sanmao:knowledge:room:v10',WALLET_KEY='sanmao:knowledge:wallet:v1',SEEN_KEY='sanmao:knowledge:seen:v2';
 const randomNames=['疾風的香蕉皮','冷靜的地瓜球','不想讀書的天才','暴走的猴頭菇','全靠直覺的王者','宇宙第一猜題員','有點聰明的豬','斷線的腦細胞','答非所問的勇者','香蕉研究博士','考試只寫名字','過期的知識王'];
 const taunts=TAUNT_PROPS.map(prop=>prop.line);
 let lastTauntIndex=[-1,-1];
@@ -264,19 +264,20 @@ function onHostMessage(msg,conn){
     if(typeof msg.token!=='string'||!/^([0-9a-f]{32})$/.test(msg.token))return;
     if(guestToken&&guestToken!==msg.token){sendHost(conn,'reject',{reason:'此房間已滿。'});return;}
     if(guestToken===msg.token&&hostConnection&&hostConnection!==conn){const old=hostConnection;hostConnection=null;try{old.close();}catch{}}
-    hostConnection=conn;guestToken=msg.token;guestName=cleanName(msg.name);guestSkin=normalizeSkin(msg.skin);guestConnected=true;guestSeenIds=decodeSeen(msg.seen);roomStatus='好友已入座！';
+    const sameGuest=guestToken===msg.token;
+    hostConnection=conn;guestToken=msg.token;guestName=cleanName(msg.name);guestSkin=normalizeSkin(msg.skin);guestConnected=true;guestSeenIds=rememberQuestions(sameGuest?guestSeenIds:[],decodeSeen(msg.seen));roomStatus='好友已入座！';
     sendHost(conn,'welcome',{lobby:lobbyInfo(),view:publicView(match,1)});
     persist();refreshConnectedView(0);return;
   }
   if(conn!==hostConnection)return;
   if(msg.type==='ping'){sendHost(conn,'pong',{serverNow:now()});return;}
-  if(msg.type==='ready'&&!match){guestReady=msg.ready===true;guestSeenIds=decodeSeen(msg.seen);hostSync();}
+  if(msg.type==='ready'&&!match){guestReady=msg.ready===true;guestSeenIds=rememberQuestions(guestSeenIds,decodeSeen(msg.seen));hostSync();}
   if(msg.type==='answer'&&match&&msg.id===match.id){
     if(submitAnswer(match,1,msg.choice,msg.round,now())){hostSync();}
     else broadcast();
   }
   if(msg.type==='rematch'&&match?.phase==='finished'&&msg.id===match.id){
-    guestSeenIds=decodeSeen(msg.seen);
+    guestSeenIds=rememberQuestions(guestSeenIds,decodeSeen(msg.seen));
     voteRematch(1);return;
   }
   if(msg.type==='taunt'&&match&&view&&view.phase!=='finished'&&now()-remoteTauntAt>=2500&&Number.isInteger(msg.index)&&msg.index>=0&&msg.index<taunts.length){remoteTauntAt=now();showTaunt(1,msg.index);}
@@ -631,7 +632,7 @@ $('reconnect').onclick=()=>{transport?.reconnect();roomStatus='正在重新連�
 $('arena-reconnect').onclick=()=>{transport?.reconnect();roomStatus='正在重新連線…';if(view)renderBattle(view,1,true);};
 $('leave-room').onclick=leave;$('quit').onclick=leave;
 $('copy-code').onclick=async()=>{
-  const url=new URL(location.href);url.searchParams.set('room',roomCode);url.searchParams.set('v','130.1');
+  const url=new URL(location.href);url.searchParams.set('room',roomCode);url.searchParams.set('v','140');
   try{await navigator.clipboard.writeText(url.href);notice('已複製邀請連結，傳給好友即可。');}
   catch{notice('邀請房號：'+roomCode+'（此瀏覽器無法使用剪貼簿）');}
 };
