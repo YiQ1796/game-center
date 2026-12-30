@@ -19,9 +19,19 @@ import {
   dist,
   canStart,
   nextMap,
-} from './core.mjs?v=011';
-import { backdrop, showroom, preview, scenery, scene } from './art.mjs?v=011';
-import { Session } from './session.mjs?v=011';
+} from './core.mjs?v=012';
+import { bindWheel, camera, waypoint } from './mobile.mjs?v=012';
+import {
+  backdrop,
+  showroom,
+  preview,
+  scenery,
+  scene,
+  announcement,
+  radar,
+  drawMarker,
+} from './art.mjs?v=012';
+import { Session } from './session.mjs?v=012';
 
 const $ = (id) => document.getElementById(id),
   qa = (q) => [...document.querySelectorAll(q)];
@@ -162,6 +172,10 @@ function show(page) {
   hide();
   clearControls();
   positions.clear();
+  if (page === 'race') {
+    lastRadar = -Infinity;
+    measureTrack();
+  }
   lastSound = '';
   if (page !== 'race') {
     backdrop($('asphalt'));
@@ -175,7 +189,7 @@ function exitScreen() {
   talk.clear();
   show('entry');
   invitation = '';
-  history.replaceState(null, '', location.pathname + '?v=011r2');
+  history.replaceState(null, '', location.pathname + '?v=012');
 }
 function hide() {
   activeDialog = '';
@@ -482,7 +496,7 @@ function help() {
   modal(
     'help',
     '開車小抄',
-    '<p><b>怎麼停車？</b><br>整台車進入亮起的格子，對齊長邊，車頭朝哪邊都行。按住手煞車停穩 1.5 秒。</p><p><b>電腦</b><br>方向鍵或 WASD 駕駛。往後按住會倒車。空白鍵手煞車，E 放技能，H 按喇叭，R 重置。</p><p><b>手機</b><br>建議橫放。左手按方向，右手按踏板。煞車按住可倒車，技能和喇叭可直接點。</p><p><b>' +
+    '<p><b>怎麼停車？</b><br>整台車進入亮起的格子，對齊長邊，車頭朝哪邊都行。按住手煞車停穩 1.5 秒。</p><p><b>電腦</b><br>方向鍵或 WASD 駕駛。往後按住會倒車。空白鍵手煞車，E 放技能，H 按喇叭，R 重置。</p><p><b>手機</b><br>左手轉動方向盤外圈，或在盤心左右滑動。轉得越多彎度越大，放開回正。右手踩油門，長按煞車可倒車。</p><p><b>跟車視角</b><br>沿著畫面邊緣的黃色指標找目標。點小地圖或「全場」看整座停車場，點「跟車」回到車旁。</p><p><b>' +
       CARS[myCar].name +
       ' · ' +
       skill[0] +
@@ -522,6 +536,9 @@ async function handle(action, btn) {
     val = btn?.dataset.v;
   const name = $('nick').value.trim() || pickName();
   switch (action) {
+    case 'view':
+      toggleView();
+      break;
     case 'dice':
       $('nick').value = pickName();
       break;
@@ -553,7 +570,7 @@ async function handle(action, btn) {
     }
     case 'invite': {
       const url = new URL(location.href);
-      url.search = '?v=011r2&room=' + s.code;
+      url.search = '?v=012&room=' + s.code;
       url.hash = '';
       try {
         await navigator.clipboard.writeText(url.href);
@@ -698,19 +715,31 @@ const keys = {
   KeyD: K.R,
   Space: K.BRAKE,
 };
+let wheelMask = 0;
+const pedals = qa('[data-key]');
+const resetWheel = bindWheel($('wheel'), (value) => {
+  if (wheelMask === value) return;
+  wheelMask = value;
+  updateControls();
+});
 function updateControls() {
   let mask = 0;
   for (const key of held) mask |= keys[key];
   for (const n of fingers.values()) mask |= n;
-  for (const el of qa('[data-key]')) el.classList.toggle('down', !!(mask & Number(el.dataset.key)));
+  if (wheelMask) mask = (mask & ~(K.L | K.R)) | wheelMask;
+  for (const el of pedals) el.classList.toggle('down', !!(mask & Number(el.dataset.key)));
   if (mask !== session.pressed) session.keys(mask);
 }
 function clearControls() {
   held.clear();
   fingers.clear();
+  resetWheel();
   updateControls();
 }
 window.addEventListener('blur', clearControls);
+window.addEventListener('pagehide', clearControls);
+window.addEventListener('orientationchange', clearControls);
+window.matchMedia('(orientation: landscape)').addEventListener('change', clearControls);
 document.addEventListener('visibilitychange', clearControls);
 window.addEventListener('keydown', (e) => {
   if ($('dialog').open) {
@@ -741,7 +770,7 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => {
   if (held.delete(e.code)) updateControls();
 });
-for (const el of qa('[data-key]')) {
+for (const el of pedals) {
   el.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     el.setPointerCapture(e.pointerId);
@@ -755,6 +784,19 @@ for (const el of qa('[data-key]')) {
     });
 }
 $('race').addEventListener('contextmenu', (e) => e.preventDefault());
+// A second finger (or a tap immediately after steering) may never generate
+// a compatibility click. Handle a completed tap once, including on iOS.
+for (const button of qa('#race button[data-do]')) {
+  button.addEventListener(
+    'touchend',
+    (event) => {
+      event.preventDefault();
+      const touch = event.changedTouches[0];
+      if (touch && button.contains(document.elementFromPoint(touch.clientX, touch.clientY))) button.click();
+    },
+    { passive: false }
+  );
+}
 function hud(s, t) {
   const g = s.game,
     a = active(s, session.id),
@@ -791,6 +833,14 @@ function hud(s, t) {
           ? '壓住機關，讓隊友過門'
           : '一人壓機關，一人過門';
   if (!a && s.mode !== 1) goal = g.out.includes(session.id) ? '已淘汰 · 觀戰中' : '已停妥 · 等待其他車手';
+  if (touchLayout.matches) {
+    objective = MODES[s.mode] + '·' + (m.name === '購物中心頂樓' ? '商場頂樓' : m.name);
+    if (s.mode === 0 && a && s.rule !== 2) goal = RULES[s.rule].replaceAll(' ', '') + ' · 停穩1.5秒';
+    if (s.mode === 1)
+      goal =
+        (a ? '換你' : 'P' + (g.turn + 1)) +
+        (g.passed < 2 ? ' · 過 ' + (g.passed + 1) + ' 號點' : ' · 停黃格 ' + (g.stops + 1) + '/' + STOPS);
+  }
   if (lastGoal !== objective + goal) {
     $('objective').textContent = objective;
     $('goal').textContent = goal;
@@ -827,15 +877,16 @@ function hud(s, t) {
         COLORS[i] +
         '">P' +
         (i + 1) +
-        ' ' +
+        ' <b>' +
         esc(p.id === session.id ? '你' : p.name) +
-        ' ' +
-        esc(count) +
+        '</b> ' +
+        esc(touchLayout.matches && s.players.length > 2 ? count.replaceAll(' ', '') : count) +
         '</span>'
       );
     })
     .join('');
   if (lastScore !== info) {
+    $('score').classList.toggle('crowded', s.players.length > 2);
     $('score').innerHTML = info;
     lastScore = info;
   }
@@ -848,6 +899,67 @@ function hud(s, t) {
   }
 }
 const canvas = $('track');
+const touchLayout = window.matchMedia('(pointer: coarse), (max-width: 700px)');
+let overview = false,
+  viewport = null,
+  lastRadar = -Infinity;
+function toggleView() {
+  overview = !overview;
+  const target = overview ? '跟車' : '全場';
+  $('viewToggle').textContent = target;
+  $('viewToggle').setAttribute('aria-label', '切換至' + target + '視角');
+  lastRadar = -Infinity;
+}
+function measureTrack() {
+  if (lastScreen !== 'race') return;
+  if (!touchLayout.matches) {
+    // Retain the original full-field desktop layout and rendering budget.
+    viewport = { width: W, height: H };
+    if (canvas.width !== W * 1.5) canvas.width = W * 1.5;
+    if (canvas.height !== H * 1.5) canvas.height = H * 1.5;
+    return;
+  }
+  const { width, height } = canvas.getBoundingClientRect();
+  if (!width || !height) return;
+  viewport = { width, height };
+  const dpr = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(2300000 / (width * height)));
+  const w = Math.round(width * dpr),
+    h = Math.round(height * dpr);
+  if (canvas.width !== w) canvas.width = w;
+  if (canvas.height !== h) canvas.height = h;
+}
+function drawTrack(s, t) {
+  if (!viewport) return;
+  const { width, height } = viewport;
+  const phone = touchLayout.matches;
+  const driver = phone && (active(s, session.id) || (s.mode === 1 && s.game.cars[0]));
+  const focus = driver && !overview && (positions.get(driver.id) || driver);
+  const view = camera(width, height, focus);
+  const c = canvas.getContext('2d');
+  c.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
+  c.lineJoin = 'round';
+  c.lineCap = 'round';
+  if (!focus) c.clearRect(0, 0, width, height);
+  c.save();
+  c.scale(view.scale, view.scale);
+  c.translate(-view.x, -view.y);
+  if (!focus && phone) {
+    c.beginPath();
+    c.rect(0, 0, W, H);
+    c.clip();
+  }
+  scene(c, s, session.id, t / 1000, talk, positions, !!focus);
+  c.restore();
+  if (phone) {
+    const goal = waypoint(s, driver);
+    if (focus && !s.game.stop) drawMarker(c, view, goal, focus);
+    if (t - lastRadar >= 65) {
+      radar($('radar'), s, session.id, view, goal, positions);
+      lastRadar = t;
+    }
+  }
+  announcement(c, s, width, height);
+}
 let simTime = performance.now(),
   lastFrame = simTime,
   remain = 0;
@@ -888,14 +1000,14 @@ function draw(t) {
       p.a += angle(c.a - p.a) * k;
     }
   }
-  const c = canvas.getContext('2d');
-  c.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
-  c.lineJoin = 'round';
-  c.lineCap = 'round';
-  scene(c, s, session.id, t / 1000, talk, positions);
+  drawTrack(s, t);
   hud(s, t / 1000);
 }
 function resize() {
+  if (lastScreen === 'race') {
+    measureTrack();
+    return;
+  }
   backdrop($('asphalt'));
   drawGarage = true;
   if (lastScreen === 'lobby') lobby(session.s);
@@ -906,6 +1018,11 @@ async function init() {
   canvas.width = W * 1.5;
   canvas.height = H * 1.5;
   window.addEventListener('resize', resize);
+  new ResizeObserver(measureTrack).observe(canvas);
+  touchLayout.addEventListener('change', () => {
+    clearControls();
+    measureTrack();
+  });
   show('entry');
   setCar(myCar);
   resize();

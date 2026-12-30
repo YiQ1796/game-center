@@ -1,5 +1,18 @@
 import { nonce, seatId, Wire } from './wire.mjs';
-import { BUILD, seat, room, home, start, step, special, resetCar, CARS, MAPS } from './core.mjs?v=011';
+import {
+  ROOM_VERSION,
+  KEY_MASK,
+  INPUT_MASK,
+  seat,
+  room,
+  home,
+  start,
+  step,
+  special,
+  resetCar,
+  CARS,
+  MAPS,
+} from './core.mjs?v=012';
 
 const slot = 'parking-party:v1:resume';
 const clean = (v, n = 10) =>
@@ -34,6 +47,8 @@ export class Session {
     return this.s?.players.find((p) => p.id === this.id);
   }
   clear() {
+    clearTimeout(this.pendingInput);
+    this.inputSentAt = -Infinity;
     this.wire?.close();
     this.wire = null;
     this.s = null;
@@ -83,7 +98,7 @@ export class Session {
       const data = JSON.parse(sessionStorage.getItem(slot));
       if (
         !data ||
-        data.build !== BUILD ||
+        data.build !== ROOM_VERSION ||
         Date.now() - data.at > 240000 ||
         (invite && invite !== data.s.code)
       )
@@ -111,7 +126,7 @@ export class Session {
     try {
       sessionStorage.setItem(
         slot,
-        JSON.stringify({ build: BUILD, key: this.key, s: this.s, at: Date.now() })
+        JSON.stringify({ build: ROOM_VERSION, key: this.key, s: this.s, at: Date.now() })
       );
     } catch {}
   }
@@ -139,7 +154,7 @@ export class Session {
         this.ui.status('已連上' + kind + '，確認座位中');
         this.wire.send({
           type: 'hello',
-          build: BUILD,
+          build: ROOM_VERSION,
           key: this.key,
           name: this.me?.name || this.name,
           car: this.me?.car ?? this.car,
@@ -175,7 +190,7 @@ export class Session {
       this.wire.send({ type: 'reject', reason }, conn);
       setTimeout(() => conn.close(), 700);
     };
-    if (msg.build !== BUILD) return reject('版本不同，請重新整理');
+    if (msg.build !== ROOM_VERSION) return reject('版本不同，請重新整理');
     if (id === s.host) return reject('目前已是房主');
     let p = s.players.find((p) => p.id === id);
     if (!p) {
@@ -206,7 +221,7 @@ export class Session {
       return;
     }
     if (m.type === 'keys' && Number.isInteger(m.mask)) {
-      this.inputs[c.id] = m.mask & 31;
+      this.inputs[c.id] = m.mask & INPUT_MASK;
       this.arrivals[c.id] = now();
     }
     if (m.type === 'action') this.act(c.id, m.kind, m.value);
@@ -438,10 +453,23 @@ export class Session {
     this.wire.broadcast({ type: 'state', epoch: this.epoch, seq: ++this.seq, room });
   }
   keys(mask) {
+    const previous = this.pressed;
     this.pressed = mask;
+    clearTimeout(this.pendingInput);
     if (!this.s) return;
-    if (this.owns) this.inputs[this.id] = mask;
-    else this.wire?.send({ type: 'keys', mask, epoch: this.remoteEpoch });
+    if (this.owns) {
+      this.inputs[this.id] = mask;
+      return;
+    }
+    // Coalesce rapid thumb movement without ever delaying pedal edges,
+    // direction changes or release. The heartbeat still repeats held keys.
+    const delay = 25 - (now() - this.inputSentAt);
+    if (delay > 0 && !((previous ^ mask) & KEY_MASK) && mask !== previous) {
+      this.pendingInput = setTimeout(() => this.keys(this.pressed), delay);
+      return;
+    }
+    this.inputSentAt = now();
+    this.wire?.send({ type: 'keys', mask, epoch: this.remoteEpoch });
   }
   tick() {
     if (!this.owns || this.s.phase !== 'race') return;

@@ -14,7 +14,8 @@ import {
   inside,
   dist,
   fits,
-} from './core.mjs?v=011';
+} from './core.mjs?v=012';
+import { edgeMarker } from './mobile.mjs?v=012';
 const dark = '#101b2b',
   cream = '#fff8da',
   pi = Math.PI;
@@ -716,7 +717,7 @@ function target(c, b, t, color, caption, dim) {
   text(c, caption, 0, 0, caption.length > 2 ? 19 : 36, color, dark, w - 6);
   c.restore();
 }
-export function scene(c, s, me, t, chat, positions) {
+export function scene(c, s, me, t, chat, positions, following) {
   scenery(c, s);
   const g = s.game;
   const color = (id) => COLORS[s.players.findIndex((p) => p.id === id)];
@@ -806,16 +807,36 @@ export function scene(c, s, me, t, chat, positions) {
       player = s.players.find((q) => q.id === a.id);
     const talk = chat.get(a.id),
       saying = talk?.until > performance.now();
-    const caption = saying
+    let caption = saying
       ? talk.text
       : a.locked
         ? '已停妥'
         : !player.online
           ? '重連中'
-          : (a.id === me ? '你 · ' : '') + player.name;
-    const label = clamp([...caption].length * 17 + 22, 50, 181),
-      x = clamp(p.x, label / 2 + 5, W - label / 2 - 5),
-      y = p.y > 92 ? p.y - 60 : p.y + 58;
+          : following && a.id === me
+            ? '你'
+            : (a.id === me ? '你 · ' : '') + player.name;
+    if (following && !saying && [...caption].length > 5) caption = [...caption].slice(0, 4).join('') + '…';
+    const label = clamp([...caption].length * 17 + 22, 50, 181);
+    const x = clamp(p.x, label / 2 + 5, W - label / 2 - 5);
+    let y = p.y > 92 ? p.y - 60 : p.y + 60;
+    // In a tight pack, move the nameplate away from other vehicles so a
+    // neighbouring truck's name never hides the driver's car.
+    if (following) {
+      const obstructs = (cy) =>
+        cy < 16 ||
+        cy > H - 26 ||
+        g.cars.some((other) => {
+          if (other === a) return false;
+          const at = positions.get(other.id) || other;
+          return Math.abs(at.x - x) < label / 2 + 40 && Math.abs(at.y - cy) < 56;
+        });
+      if (obstructs(y)) {
+        const opposite = 2 * p.y - y;
+        if (!obstructs(opposite)) y = opposite;
+        else if (a.id !== me && !saying) continue;
+      }
+    }
     rect(c, x - label / 2, y - 14, label, 28, 9, saying ? cream : '#0d182be6', color(a.id), 2.3);
     text(c, caption, x, y, 17, saying ? dark : color(a.id), '', label - 10);
     if (a.hold > 0 && !a.locked) {
@@ -836,7 +857,18 @@ export function scene(c, s, me, t, chat, positions) {
       text(c, note, driver.x, driver.y < 95 ? driver.y - 41 : driver.y + 42, 19, cream, dark);
     }
   }
+}
+
+// Draw announcements in screen space so that a car at the far end of
+// the map still sees the start count and results of each heat.
+export function announcement(c, s, width, height) {
+  const g = s.game;
   if (g.wait > 0 || g.stop) {
+    const scale = Math.min(width / 437, height / 180, Math.max(0.78, width / W));
+    c.save();
+    c.translate(width / 2, height / 2);
+    c.scale(scale, scale);
+    c.translate(-W / 2, -H / 2);
     const str = g.stop ? g.message : Math.ceil(g.wait);
     rect(c, 370, 226, 380, 137, 24, '#102036e8', '#ffdf81', 3);
     text(c, str, 560, 285, g.stop ? 36 : 65, '#ffdd61', dark, 335);
@@ -860,5 +892,49 @@ export function scene(c, s, me, t, chat, positions) {
       '',
       335
     );
+    c.restore();
+  }
+}
+
+export function drawMarker(c, view, goal, focus) {
+  const marker = edgeMarker(view, goal, focus);
+  if (!marker) return;
+  c.save();
+  c.translate(marker.x, marker.y);
+  c.rotate(marker.bearing);
+  path(c, 'M8 -10L21 0L8 10Z', '#ffdb55', dark, 2);
+  c.rotate(-marker.bearing);
+  dot(c, 0, 0, 13, dark, '#ffdb55', 2);
+  text(c, goal.label, 0, 0, 15, '#ffdb55');
+  c.restore();
+}
+
+export function radar(canvas, s, me, view, goal, positions) {
+  const c = canvas.getContext('2d');
+  c.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
+  c.fillStyle = '#122235';
+  c.fillRect(0, 0, W, H);
+  c.fillStyle = '#4b6076';
+  for (const b of barriers(s)) c.fillRect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h);
+  if (view.w < W || view.h < H) {
+    c.fillStyle = '#c7e8ff18';
+    c.fillRect(view.x, view.y, view.w, view.h);
+    c.lineWidth = 14;
+    c.strokeStyle = '#a5c5dbb0';
+    c.strokeRect(view.x + 7, view.y + 7, view.w - 14, view.h - 14);
+  }
+  for (const b of s.game.targets) {
+    if (b.owner && s.game.cars.some((a) => a.id === b.owner && a.locked)) continue;
+    c.fillStyle = '#fada6e83';
+    c.fillRect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h);
+  }
+  if (goal) {
+    c.fillStyle = '#ffda4c';
+    c.fillRect(goal.x - 57, goal.y - 57, 114, 114);
+  }
+  for (const car of s.game.cars) {
+    const p = positions.get(car.id) || car;
+    const color = COLORS[s.players.findIndex((q) => q.id === car.id)];
+    dot(c, p.x, p.y, car.id === me ? 47 : 37, color, car.id === me ? '#ffffff' : dark, 14);
   }
 }

@@ -1,5 +1,6 @@
 // The host owns the clock, controls, collision impulses, and scoring.
-export const BUILD = 'PP-0.1.1',
+// Keep existing room handshakes and reload snapshots compatible.
+export const ROOM_VERSION = 'PP-0.1.1',
   W = 1120,
   H = 620,
   STEP = 1 / 60;
@@ -82,6 +83,19 @@ export const MAPS = [
   mission: id % 2 ? '救援推車' : '雙人機關',
 }));
 export const K = { L: 1, R: 2, GO: 4, BACK: 8, BRAKE: 16 };
+// The low five bits still work with keyboard-only hosts. Bits 5–9 carry
+// wheel travel. No travel bits means a digital key at full lock.
+export const KEY_MASK = 31,
+  INPUT_MASK = 1023;
+const LEVELS = 31;
+export function steeringMask(value) {
+  const level = Math.round(clamp(Math.abs(value), 0, 1) * LEVELS);
+  return level ? (value < 0 ? K.L : K.R) | (level << 5) : 0;
+}
+export function steeringAmount(mask) {
+  const sign = Number(!!(mask & K.R)) - Number(!!(mask & K.L));
+  return (sign * ((mask >>> 5) & LEVELS || LEVELS)) / LEVELS;
+}
 const PI = Math.PI;
 export const box = (x, y, w, h, kind) => ({ x, y, w, h, kind });
 const bay = (x, y, vertical = false) => ({
@@ -627,7 +641,7 @@ export function drive(c, keys, dt, hazards = [], clouds = []) {
   const ice = !grip && (c.slip || smoked || ['wet', 'ice'].includes(turf));
   const brake = keys & K.BRAKE,
     thrust = Number(!!(keys & K.GO)) - Number(!!(keys & K.BACK));
-  const turn = Number(!!(keys & K.R)) - Number(!!(keys & K.L));
+  const turn = steeringAmount(keys);
   let fwd = Math.cos(c.a) * c.vx + Math.sin(c.a) * c.vy;
   const pivot = c.power && k === 'pivot';
   c.a = angle(

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Session } from './session.mjs';
+import { beginTurn, turnTo, camera, waypoint, edgeMarker } from './mobile.mjs';
 import {
   room,
   seat,
@@ -8,6 +9,11 @@ import {
   start,
   step,
   K,
+  steeringMask,
+  steeringAmount,
+  drive,
+  STEP,
+  KEY_MASK,
   CARS,
   MAPS,
   SKILLS,
@@ -404,4 +410,121 @@ test('An elimination timeout tie can only award drivers in the final heat', () =
   run(s, 80);
   assert.equal(s.phase, 'end');
   assert.deepEqual(g.winners, ['self']);
+});
+test('Wheel travel is continuous across the angle wrap, clamps, and tolerates thumb jitter', () => {
+  const right = beginTurn(0, -1);
+  assert.equal(turnTo(right, 0.02, -1), 0);
+  assert.ok(Math.abs(turnTo(right, 0.7, -0.7) - 0.5) < 0.04);
+  assert.equal(turnTo(right, 1, 0.5), 1);
+  assert.ok(turnTo(right, 1, 0.2) < 1);
+  const wrap = beginTurn(-1, 0.1);
+  const travel = turnTo(wrap, -1, -0.1);
+  assert.ok(travel > 0 && travel < 0.13);
+  const slide = beginTurn(0, 0);
+  assert.equal(turnTo(slide, -0.85, 0), -1);
+  assert.equal(turnTo(slide, -0.03, 0.2), 0);
+});
+test('Analog steering coexists with pedals, legacy keyboards, and reversed steering in reverse', () => {
+  assert.equal(steeringMask(0), 0);
+  assert.equal(steeringAmount(K.L | K.GO), -1);
+  assert.equal(steeringAmount(K.R), 1);
+  assert.equal(steeringAmount(K.L | K.R), 0);
+  for (let i = -31; i <= 31; i++) {
+    const input = steeringMask(i / 31) | K.BACK | K.BRAKE;
+    assert.equal(steeringAmount(input), i / 31);
+    assert.equal(input & KEY_MASK, K.BACK | K.BRAKE | (i > 0 ? K.R : i < 0 ? K.L : 0));
+  }
+  const car = fresh().game.cars[0];
+  const turn = (throttle, mask) => {
+    const c = { ...car, a: 0, vx: throttle, vy: 0 };
+    drive(c, mask, STEP);
+    return c.a;
+  };
+  const half = turn(120, steeringMask(0.5));
+  assert.ok(half > 0 && half < turn(120, K.R));
+  assert.ok(Math.abs(half + turn(-120, steeringMask(0.5))) < 1e-9);
+});
+test('A remote turn keeps its magnitude and releasing cancels queued movement', async () => {
+  const s = fresh();
+  const conn = { id: 'p1' };
+  const host = Object.assign(Object.create(Session.prototype), {
+    id: s.host,
+    s,
+    links: new Map([[conn.id, conn]]),
+    inputs: {},
+    arrivals: {},
+    epoch: 'epoch',
+  });
+  const guest = Object.assign(Object.create(Session.prototype), {
+    id: conn.id,
+    s,
+    remoteEpoch: host.epoch,
+    wire: { send: (packet) => host.fromPlayer(packet, conn) },
+  });
+  guest.keys(K.GO | steeringMask(-0.3));
+  assert.equal(host.inputs.p1, K.GO | steeringMask(-0.3));
+  guest.keys(K.GO | steeringMask(-0.61));
+  guest.keys(K.GO);
+  assert.equal(host.inputs.p1, K.GO);
+  guest.keys(0);
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  assert.equal(host.inputs.p1, 0);
+});
+test('A phone view fills the frame without distortion and still allows a full-field view', () => {
+  for (const [w, h] of [
+    [381, 391],
+    [381, 596],
+    [441, 285],
+    [544, 298],
+    [328, 231],
+    [756, 784],
+  ]) {
+    for (const x of [43, 560, W - 43])
+      for (const y of [43, 310, H - 43]) {
+        const view = camera(w, h, { x, y });
+        assert.ok(
+          view.x >= -1e-6 && view.y >= -1e-6 && view.x + view.w <= W + 1e-6 && view.y + view.h <= H + 1e-6
+        );
+        assert.ok(Math.abs(view.w / view.h - w / h) < 1e-6);
+        assert.ok(
+          view.x <= x - 42 && view.y <= y - 42 && view.x + view.w >= x + 42 && view.y + view.h >= y + 42
+        );
+        assert.ok(view.scale >= 0.67);
+      }
+    const full = camera(w, h, null);
+    assert.ok(full.w >= W - 1e-6 && full.h >= H - 1e-6);
+  }
+});
+test('Navigation only points to available targets and follows the current stage in all modes', () => {
+  const s = fresh(4, 0, 3, 2),
+    g = s.game;
+  const c = g.cars[0];
+  g.targets = [
+    { x: 110, y: 310, owner: 'p1' },
+    { x: 610, y: 310 },
+    { x: 900, y: 200 },
+  ];
+  const focus = { x: 110, y: 310 };
+  const view = camera(381, 391, focus);
+  const goal = waypoint(s, { ...c, ...focus });
+  assert.equal(goal.x, 610);
+  assert.equal(edgeMarker(view, focus, focus), null);
+  const marker = edgeMarker(view, goal, focus);
+  assert.ok(Math.abs(marker.x - 358) < 0.01 && Math.abs(marker.bearing) < 1e-5);
+  assert.equal(waypoint(s, null), null);
+  const solo = fresh(2, 1),
+    a = solo.game.cars[0];
+  for (const [i, label] of ['1', '2', 'P'].entries()) {
+    solo.game.passed = i;
+    assert.equal(waypoint(solo, a).label, label);
+  }
+  const rescue = fresh(2, 2, 1);
+  assert.equal(waypoint(rescue, rescue.game.cars[1]).label, '推');
+  const team = fresh(2, 2, 0),
+    driver = team.game.cars[1];
+  assert.equal(waypoint(team, driver).label, '壓');
+  team.game.pressed = true;
+  assert.equal(waypoint(team, driver).label, '門');
+  team.game.opened = true;
+  assert.equal(waypoint(team, driver).owner, driver.id);
 });
