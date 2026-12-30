@@ -100,7 +100,7 @@ window.SANMAO_GAMES = Object.freeze([
     image: 'assets/parking-party-sanmao-cover-v1.webp',
     imageAlt: '猴三毛開著紅色跑車，和老貨車一起搶車位',
     status: 'beta',
-    url: 'https://yiq1796.github.io/game-center/parking-party/?v=011'
+    url: 'https://yiq1796.github.io/game-center/parking-party/?v=011r2'
   })
 ]);
 

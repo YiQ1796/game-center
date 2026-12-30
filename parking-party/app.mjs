@@ -175,7 +175,7 @@ function exitScreen() {
   talk.clear();
   show('entry');
   invitation = '';
-  history.replaceState(null, '', location.pathname + '?v=011');
+  history.replaceState(null, '', location.pathname + '?v=011r2');
 }
 function hide() {
   activeDialog = '';
@@ -553,7 +553,7 @@ async function handle(action, btn) {
     }
     case 'invite': {
       const url = new URL(location.href);
-      url.search = '?v=011&room=' + s.code;
+      url.search = '?v=011r2&room=' + s.code;
       url.hash = '';
       try {
         await navigator.clipboard.writeText(url.href);
@@ -796,7 +796,9 @@ function hud(s, t) {
     $('goal').textContent = goal;
     lastGoal = objective + goal;
   }
-  const n = g.limit ? Math.max(0, Math.ceil(g.limit - g.time)) : Math.floor(g.time);
+  // Match snapshot precision before rounding up. A new heat can start at 30.000000000000004.
+  const remainingMs = Math.max(0, Math.round(g.limit * 1000) - Math.round(g.time * 1000));
+  const n = g.limit ? Math.ceil(remainingMs / 1000) : Math.floor(g.time);
   const clock = Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0');
   if ($('timer').textContent !== clock) $('timer').textContent = clock;
   const info = s.players
