@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { Session } from './session.mjs';
 import {
   room,
   seat,
@@ -11,19 +12,22 @@ import {
   MAPS,
   SKILLS,
   BAYS,
-  CHECKS,
+  POINT_GOAL,
+  CHANCES,
+  STOPS,
+  TURN_SECONDS,
+  HEAT_SECONDS,
   W,
   H,
-  SWITCH,
-  drive,
   resetCar,
   fits,
   special,
   barriers,
   inside,
 } from './core.mjs';
-function fresh(n = 2, mode = 0, map = 0, rule = 0, ai = false) {
-  const s = room(seat('self', 'T', 0));
+function fresh(n = 2, mode = 0, map = 0, rule = 0, ai = false, seed = 21) {
+  // Use a repeatable unmirrored course for coordinate-specific driving tests.
+  const s = room(seat('self', 'T', 0), '123456', seed);
   for (let j = 1; j < n; j++) {
     const p = seat('p' + j, 'T' + j, [0, 9, 5, 3][j], ai);
     p.ready = true;
@@ -59,7 +63,7 @@ test('Start rejects single, fifth, offline, unready and AI in human-only modes',
   for (let i = 0; i < 3; i++) s.players.push(seat('b' + i, 'bot', 1, true));
   assert.equal(start(s), false);
 });
-test('16 classes fit all seven bays in either direction; speed, angle and overhang reject parking', () => {
+test('16 classes fit all nine bays in either direction; speed, angle and overhang reject parking', () => {
   assert.equal(CARS.length, 16);
   assert.equal(new Set(CARS.map((c) => c.skill)).size, 16);
   assert.equal(MAPS.length, 8);
@@ -100,7 +104,7 @@ test('Hand brake, reverse, steering, all 16 skills and cooldowns', () => {
     assert.equal(c.reset, 4);
   }
 });
-test('Score at 1.5s, first to three, rematch retains cumulative figures', () => {
+test('Score at 1.5s, play five distinct bays, retain totals and manually change the map', () => {
   const s = fresh(),
     g = s.game,
     c = g.cars[0];
@@ -112,11 +116,16 @@ test('Score at 1.5s, first to three, rematch retains cumulative figures', () => 
   assert.equal(c.hold, 0);
   c.hit = 3;
   c.fee = 123;
-  for (let k = 1; k <= 3; k++) {
+  const seen = new Set();
+  assert.equal(POINT_GOAL, 5);
+  for (let k = 1; k <= POINT_GOAL; k++) {
+    assert.equal(s.phase, 'race');
+    seen.add(g.lastBays[0]);
     park(c, g.targets[0]);
     run(s, 164);
     assert.equal(c.score, k);
   }
+  assert.equal(seen.size, POINT_GOAL);
   assert.equal(s.phase, 'end');
   assert.equal(s.players[0].wins, 1);
   home(s);
@@ -141,8 +150,8 @@ test('Crowded contests complete on every map; elimination cannot leave a bay occ
   for (const n of [2, 3, 4])
     for (const rule of [2, 0])
       for (let map = 0; map < 8; map++) {
-        const s = fresh(n, 0, map, rule, true);
-        run(s, 60 * 110);
+        const s = fresh(n, 0, map, rule, true, 339 * n + 57 * map + rule * 18);
+        run(s, 60 * (rule === 2 ? 340 : 120));
         assert.equal(s.phase, 'end', 'map ' + map + ' players ' + n + ' rule ' + rule);
         assert.equal(s.game.winners.length, 1);
         assert.equal(s.game.results.length, n);
@@ -155,16 +164,23 @@ test('Technical challenge uses ordered checkpoints, one active car, identical tr
   park(g.cars[0], g.targets[0]);
   run(s, 100);
   assert.equal(g.passed, 0);
-  for (const b of CHECKS) {
+  const initialBay = g.targets[0];
+  for (const b of g.checks) {
     park(g.cars[0], b);
     step(s);
   }
-  park(g.cars[0], g.targets[0]);
-  run(s, 165);
+  for (let j = 0; j < STOPS; j++) {
+    assert.equal(g.turn, 0);
+    assert.equal(g.stops, j);
+    park(g.cars[0], g.targets[0]);
+    run(s, 165);
+  }
   assert.equal(g.turn, 1);
+  assert.deepEqual(g.targets[0], initialBay);
+  assert.equal(g.stops, 0);
   assert.equal(g.cars.length, 1);
   assert.equal(g.cars[0].id, 'p1');
-  run(s, 4300);
+  run(s, 60 * (TURN_SECONDS + 5));
   assert.equal(s.phase, 'end');
   assert.equal(g.winners[0], 'self');
   assert.equal(g.results[1].score, 0);
@@ -179,7 +195,7 @@ test('All four players must park in their own bay after the gate or rescue, on a
       run(s, 90, { self: K.GO });
       assert.ok(g.crates[0].x > 669);
     } else {
-      park(g.cars[0], SWITCH);
+      park(g.cars[0], g.pad);
       step(s);
       assert.equal(g.pressed, true);
       assert.equal(g.opened, false);
@@ -187,16 +203,22 @@ test('All four players must park in their own bay after the gate or rescue, on a
       step(s);
     }
     assert.equal(g.opened, true);
-    for (const [i, b] of g.targets.entries()) {
-      park(g.cars[i], b);
-      assert.ok(!barriers(s).some((a) => inside(b, a, 32)));
+    for (let wave = 0; wave < STOPS; wave++) {
+      assert.equal(g.stops, wave);
+      for (const [i, b] of g.targets.entries()) {
+        assert.equal(g.cars[i].id, b.owner);
+        park(g.cars[i], b);
+        assert.ok(!barriers(s).some((a) => inside(b, a, 32)));
+      }
+      g.cars[3].x += wave % 2 ? 100 : -140;
+      run(s, 110);
+      assert.equal(s.phase, 'race');
+      assert.equal(g.stops, wave);
+      park(g.cars[3], g.targets[3]);
+      run(s, 175);
     }
-    g.cars[3].x -= 140;
-    run(s, 110);
-    assert.equal(s.phase, 'race');
-    park(g.cars[3], g.targets[3]);
-    run(s, 175);
     assert.equal(s.phase, 'end');
+    assert.ok(g.results.every((r) => r.score === 3));
     assert.equal(g.winners.length, 4);
   }
 });
@@ -211,4 +233,175 @@ test('Collision displaces both cars and charges cosmetic bills only', () => {
   assert.ok(a.fee > b.fee);
   for (let i = 0; i < 600; i++) step(s, { self: K.GO, p1: K.BACK });
   for (const c of [a, b]) assert.ok(c.x > 0 && c.x < W && c.y > 0 && c.y < H);
+});
+test('Two-player elimination takes at least five heats, rotates bays and counts each impact once', () => {
+  const s = fresh(2, 0, 4, 2),
+    g = s.game;
+  assert.equal(CHANCES, 5);
+  let previous;
+  for (let i = 0; i < CHANCES; i++) {
+    assert.equal(s.phase, 'race');
+    assert.equal(g.lap, i);
+    assert.equal(g.lives.p1, CHANCES - i);
+    assert.notEqual(g.lastBays[0], previous);
+    previous = g.lastBays[0];
+    assert.equal(g.out.length, 0);
+    const distances = g.cars.map((c) => Math.hypot(c.x - g.targets[0].x, c.y - g.targets[0].y));
+    assert.equal(distances[0], distances[1]);
+    while (g.wait) step(s);
+    g.cars[0].fee = 120;
+    g.cars[0].hit = 1;
+    park(g.cars[0], g.targets[0]);
+    run(s, 164);
+    assert.equal(g.results[0].score, i + 1);
+    assert.equal(s.players[0].bill, (i + 1) * 120);
+    assert.equal(s.players[0].hits, i + 1);
+  }
+  assert.equal(s.phase, 'end');
+  assert.deepEqual(g.winners, ['self']);
+  assert.deepEqual(g.out, ['p1']);
+  assert.equal(g.results[0].fee, CHANCES * 120);
+  assert.equal(s.players[0].wins, 1);
+});
+test('Idle players cannot deadlock elimination or earn an empty win', () => {
+  const s = fresh(4, 0, 2, 2);
+  run(s, 60 * (HEAT_SECONDS + 4) * CHANCES);
+  assert.equal(s.phase, 'end');
+  assert.deepEqual(s.game.winners, []);
+  assert.ok(s.players.every((p) => p.wins === 0));
+});
+test('A host rematch goes straight to countdown; settings keep the same room, scores and cars', () => {
+  const s = fresh(2, 0, 3, 1);
+  const changes = [],
+    messages = [];
+  const host = Object.assign(Object.create(Session.prototype), {
+    id: s.host,
+    s,
+    local: false,
+    inputs: { self: 7, p1: 4 },
+    pressed: 7,
+    change() {
+      changes.push(s.phase);
+    },
+    ui: {
+      notify(text) {
+        messages.push(text);
+      },
+    },
+  });
+  const g = s.game;
+  g.cars[0].score = 4;
+  g.cars[0].fee = 175;
+  g.cars[1].hit = 3;
+  g.time = g.limit;
+  run(s, 80);
+  const before = structuredClone(s);
+  assert.equal(s.phase, 'end');
+  host.act('p1', 'again');
+  host.act('p1', 'changeMode');
+  assert.deepEqual(s, before);
+  s.players[1].online = false;
+  host.command('again');
+  assert.equal(s.phase, 'end');
+  assert.equal(messages.length, 1);
+  s.players[1].online = true;
+  host.command('again');
+  host.command('again');
+  host.command('changeMode');
+  assert.deepEqual(changes, ['race']);
+  assert.equal(s.game.wait, 3);
+  assert.equal(s.round, 2);
+  assert.equal(s.code, before.code);
+  assert.equal(s.rule, before.rule);
+  assert.equal(s.mode, before.mode);
+  assert.notEqual(s.layout, before.layout);
+  assert.notEqual(s.map, before.map);
+  assert.deepEqual(s.players, before.players);
+  assert.deepEqual(s.game.results, []);
+  assert.deepEqual(host.inputs, {});
+  assert.equal(host.pressed, 0);
+  s.game.wait = 0;
+  s.game.time = s.game.limit;
+  run(s, 80);
+  host.command('changeMode');
+  assert.equal(s.phase, 'lobby');
+  assert.equal(s.game, null);
+  assert.equal(s.code, before.code);
+  assert.equal(s.host, before.host);
+  assert.deepEqual(
+    s.players,
+    before.players.map((p) => ({ ...p, ready: false }))
+  );
+  host.command('mode', 1);
+  host.act('p1', 'ready', true);
+  host.command('start');
+  assert.equal(s.mode, 1);
+  assert.equal(s.round, 3);
+  assert.equal(s.game.cars.length, 1);
+  assert.equal(s.players[0].wins, 1);
+  assert.equal(s.players[1].hits, 3);
+  assert.equal(s.players[0].bill, 175);
+});
+test('Random rotation covers all eight maps before repeating and persists after a reload', () => {
+  for (const seed of [1, 4646, 73212, 4294967295]) {
+    let s = room(seat('self', 'T', 0), '512643', seed);
+    s.rule = 1;
+    s.players.push(seat('bot0', 'Bot', 9, true));
+    let prevMap, prevLayout, prevOpening;
+    for (let cycle = 0; cycle < 3; cycle++) {
+      const visited = new Set();
+      for (let i = 0; i < MAPS.length; i++) {
+        assert.ok(start(s));
+        assert.equal(start(s), false);
+        assert.notEqual(s.map, prevMap);
+        assert.notEqual(s.layout & 3, prevLayout);
+        assert.notEqual(s.lastOpening[0], prevOpening);
+        visited.add(s.map);
+        prevMap = s.map;
+        prevLayout = s.layout & 3;
+        prevOpening = s.lastOpening[0];
+        s.game.time = 120;
+        s.game.wait = 0;
+        run(s, 80);
+        assert.equal(s.phase, 'end');
+        s = JSON.parse(JSON.stringify(s));
+      }
+      assert.equal(visited.size, 8);
+    }
+  }
+});
+test('All 128 map layouts keep every target clear and every spawn free of obstacles', () => {
+  for (let map = 0; map < 8; map++)
+    for (let layout = 0; layout < 16; layout++)
+      for (let mode = 0; mode < 3; mode++) {
+        const s = room(seat('self', 'T', 15), '', layout + map * 16);
+        for (let j = 1; j < 4; j++) s.players.push({ ...seat('p' + j, 'T' + j, 15), ready: true });
+        Object.assign(s, { map, layout, mode, rule: 2 });
+        assert.ok(start(s));
+        const walls = barriers(s);
+        for (const c of s.game.cars)
+          assert.ok(!walls.some((b) => inside(c, b, 41)), JSON.stringify({ map, layout, mode, c }));
+        for (const z of mode === 0 ? BAYS : s.game.targets) {
+          assert.ok(
+            !walls.some(
+              (b) => Math.abs(b.x - z.x) < (b.w + z.w) / 2 && Math.abs(b.y - z.y) < (b.h + z.h) / 2
+            ),
+            JSON.stringify({ map, layout, mode, z })
+          );
+        }
+      }
+});
+test('An elimination timeout tie can only award drivers in the final heat', () => {
+  const s = fresh(3, 0, 2, 2);
+  const g = s.game;
+  g.out = ['p2'];
+  g.results = [{ id: 'p2', hit: 0, fee: 0, wall: 0, score: 9 }];
+  g.cars = g.cars.slice(0, 2);
+  g.cars[0].score = 3;
+  g.cars[1].score = 1;
+  g.lives = { p2: 0, p1: 1, self: 1 };
+  g.time = g.limit;
+  run(s, 80);
+  assert.equal(s.phase, 'end');
+  assert.deepEqual(g.winners, ['self']);
 });

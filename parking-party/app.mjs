@@ -1,6 +1,27 @@
-import { CARS, COLORS, SKILLS, MAPS, MODES, RULES, K, W, H, STEP, angle, active, dist } from './core.mjs';
-import { backdrop, showroom, preview, scenery, scene } from './art.mjs';
-import { Session } from './session.mjs';
+import {
+  CARS,
+  COLORS,
+  SKILLS,
+  MAPS,
+  MODES,
+  RULES,
+  POINT_GOAL,
+  CHANCES,
+  STOPS,
+  TURN_SECONDS,
+  HEAT_SECONDS,
+  K,
+  W,
+  H,
+  STEP,
+  angle,
+  active,
+  dist,
+  canStart,
+  nextMap,
+} from './core.mjs?v=011';
+import { backdrop, showroom, preview, scenery, scene } from './art.mjs?v=011';
+import { Session } from './session.mjs?v=011';
 
 const $ = (id) => document.getElementById(id),
   qa = (q) => [...document.querySelectorAll(q)];
@@ -154,7 +175,7 @@ function exitScreen() {
   talk.clear();
   show('entry');
   invitation = '';
-  history.replaceState(null, '', location.pathname + '?v=010');
+  history.replaceState(null, '', location.pathname + '?v=011');
 }
 function hide() {
   activeDialog = '';
@@ -244,7 +265,7 @@ function maps() {
       '</div><button class="plain" data-do="randomMap">隨機選一張</button>',
     true
   );
-  qa('.maps canvas').forEach((el, i) => mapThumb(el, { map: i, mode: s.mode }));
+  qa('.maps canvas').forEach((el, i) => mapThumb(el, { map: i, mode: s.mode, layout: s.layout }));
 }
 function pills(list, kind, sel, own) {
   return list
@@ -266,18 +287,18 @@ function pills(list, kind, sel, own) {
 }
 function instructions(s) {
   const m = MAPS[s.map];
-  if (s.mode === 1) return '每人 65 秒，依序經過 1、2 後停妥。越快越正越高分，撞牆會扣分。其他車手可觀戰互動。';
+  if (s.mode === 1)
+    return `每人 ${TURN_SECONDS} 秒。通過 1、2 號點，再依序停 ${STOPS} 格。停得快又準有加分，撞牆會扣分。`;
   if (s.mode === 2)
     return (
-      (s.map % 2
-        ? '合力推開通道的故障車，再停進各自車位。'
-        : '一人壓住機關，另一人穿過柵欄解鎖。全員停進各自車位。') + ' 限時 3 分鐘。'
+      (s.map % 2 ? '合力推開通道的故障車。' : '一人壓機關，另一人過門解鎖。') +
+      `全員停妥才換格，3 分鐘內每人停 ${STOPS} 格。`
     );
   return (
     [
-      '大家搶同一格，停穩 1.5 秒得分，先拿 3 分就贏。',
+      `大家搶同一格，停穩 1.5 秒得分，先拿 ${POINT_GOAL} 分就贏。`,
       '每格停穩 1.5 秒得分，兩分鐘內得分最高的人贏。',
-      '每輪少一個車位，停穩 1.5 秒鎖定。沒搶到的人淘汰。',
+      `每輪 ${HEAT_SECONDS} 秒，車位比人少一個。停穩 1.5 秒鎖定，漏停 ${CHANCES} 次才出局。`,
     ][s.rule] +
     ' 小心' +
     m.hint +
@@ -326,14 +347,14 @@ function lobby(s) {
   qa('.seat canvas').forEach((el, i) => preview(el, s.players[i].car, -1.1));
   $('who').textContent = own ? '房主可調整' : '由房主設定';
   $('modeBtns').innerHTML = pills(MODES, 'mode', s.mode, own);
-  $('modeBtns').hidden = session.local;
   $('subBtns').innerHTML = pills(RULES, 'rule', s.rule, own);
   $('subBtns').hidden = !!s.mode;
   $('mapBtn').disabled = !own;
-  $('mapText').innerHTML = MAPS[s.map].name + '<small>' + (own ? '更換地圖' : MAPS[s.map].hint) + '</small>';
+  $('mapText').innerHTML =
+    MAPS[s.map].name + '<small>' + (own ? '點選換圖 · 每局隨機' : MAPS[s.map].hint) + '</small>';
   $('explain').textContent = instructions(s);
   mapThumb($('mini'), s);
-  const ready = s.players.length > 1 && s.players.every((p) => p.online && (p.ready || p.id === s.host));
+  const ready = canStart(s);
   $('launch').textContent = own
     ? ready
       ? '開始遊戲'
@@ -350,6 +371,11 @@ function lobby(s) {
 function results(s) {
   const g = s.game;
   $('round').textContent = '第 ' + s.round + ' 局';
+  $('resultMode').textContent = [
+    s.mode ? MODES[s.mode] : RULES[s.rule],
+    MAPS[s.map].name,
+    '下一局隨機換圖',
+  ].join(' · ');
   const champs = s.players.filter((p) => g.winners.includes(p.id)).map((p) => p.name);
   $('verdict').textContent =
     s.mode === 2
@@ -365,11 +391,9 @@ function results(s) {
       const r = g.results.find((a) => a.id === p.id),
         score =
           s.mode === 2
-            ? r.score
-              ? '停妥'
-              : '未停妥'
+            ? `${r.score} / ${STOPS} 格`
             : s.mode === 0 && s.rule === 2
-              ? '存活 ' + r.score + ' 輪'
+              ? '停妥 ' + r.score + ' 格'
               : r.score + ' 分';
       return (
         '<div class="record"><canvas></canvas><div><strong>' +
@@ -391,16 +415,17 @@ function results(s) {
     })
     .join('');
   qa('.record canvas').forEach((el, i) => preview(el, list[i].car, -1));
-  const high = (field) => [...g.results].sort((a, b) => b[field] - a[field])[0];
+  const high = (field) => g.results.reduce((a, b) => (a[field] >= b[field] ? a : b));
   const find = (r) => s.players.find((p) => p.id === r.id).name;
-  $('review').textContent = high('hit').hit
-    ? '鈑金殺手　' + find(high('hit')) + '　·　最高維修費　' + money(high('fee'))
-    : high('fee').fee
-      ? '最貴的擦傷　' + find(high('fee')) + '　' + money(high('fee'))
+  const hitter = high('hit'),
+    costly = high('fee');
+  $('review').textContent = hitter.hit
+    ? '鈑金殺手　' + find(hitter) + '　·　最高維修費　' + money(costly.fee)
+    : costly.fee
+      ? '最貴的擦傷　' + find(costly) + '　' + money(costly.fee)
       : '全員零事故！';
-  const btn = qa('[data-do=again]')[0];
-  btn.disabled = !session.owns;
-  btn.textContent = session.owns ? '再來一局' : '等房主回房';
+  $('changeMode').hidden = $('again').hidden = !session.owns;
+  $('waitingHost').hidden = session.owns;
 }
 function render() {
   const s = session.s;
@@ -417,9 +442,15 @@ function render() {
       myCar = session.me.car;
       save('car', myCar);
     }
-  } else if (s.phase === 'end' && switched) {
-    results(s);
-    beep(490, 0.43, 'triangle', 780);
+  } else if (s.phase === 'end') {
+    if (switched) {
+      results(s);
+      beep(490, 0.43, 'triangle', 780);
+    }
+    if (session.owns) {
+      $('again').disabled = !canStart(s);
+      $('again').textContent = $('again').disabled ? '等候重連' : '再來一局';
+    }
   }
   if (switched) {
     lastKey = '';
@@ -522,7 +553,7 @@ async function handle(action, btn) {
     }
     case 'invite': {
       const url = new URL(location.href);
-      url.search = '?v=010&room=' + s.code;
+      url.search = '?v=011&room=' + s.code;
       url.hash = '';
       try {
         await navigator.clipboard.writeText(url.href);
@@ -553,6 +584,14 @@ async function handle(action, btn) {
       setCar(myCar + (action === 'next' ? 1 : -1));
       break;
     case 'mode':
+      if (
+        session.local &&
+        +val !== 0 &&
+        !confirm(`${MODES[+val]}需要好友一起玩。要保留你的戰績並開啟好友連線嗎？電腦車手會離場。`)
+      )
+        return;
+      session.command(action, +val);
+      break;
     case 'rule':
       session.command(action, +val);
       break;
@@ -561,7 +600,7 @@ async function handle(action, btn) {
       break;
     case 'pickMap':
     case 'randomMap':
-      session.command('map', action === 'pickMap' ? +val : Math.floor(Math.random() * 8));
+      session.command('map', action === 'pickMap' ? +val : nextMap(s));
       hide();
       break;
     case 'bot':
@@ -580,8 +619,11 @@ async function handle(action, btn) {
       break;
     case 'stop':
       if (!confirm('這局不計成績，讓所有人回到房間？')) return;
+      session.command('stop');
+      break;
+    case 'changeMode':
     case 'again':
-      session.command('home');
+      session.command(action);
       break;
     case 'resetCar':
       session.command('reset');
@@ -739,10 +781,10 @@ function hud(s, t) {
     goal =
       (a ? '換你開' : driver.name + ' 挑戰中') +
       ' · ' +
-      (g.passed < 2 ? '通過 ' + (g.passed + 1) + ' 號點' : '停進黃格');
+      (g.passed < 2 ? '通過 ' + (g.passed + 1) + ' 號點' : `停進黃格 ${g.stops + 1}/${STOPS}`);
   if (s.mode === 2)
     goal = g.opened
-      ? '停進自己的 P' + (s.players.indexOf(session.me) + 1) + ' 車位'
+      ? `停進 P${s.players.indexOf(session.me) + 1} · 第 ${g.stops + 1}/${STOPS} 格`
       : s.map % 2
         ? '推開通道的故障車'
         : g.pressed
@@ -773,9 +815,11 @@ function hud(s, t) {
                 : q
                   ? '挑戰中'
                   : '等待'
-              : s.mode === 2 || s.rule === 2
-                ? ''
-                : (q?.score || 0) + ' 分';
+              : s.mode === 2
+                ? `${g.stops}/${STOPS} 格`
+                : s.rule === 2
+                  ? `剩 ${g.lives[p.id]} 次`
+                  : (q?.score || 0) + ' 分';
       return (
         '<span style="color:' +
         COLORS[i] +

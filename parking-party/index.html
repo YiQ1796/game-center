@@ -9,12 +9,12 @@
       content="這格我的！16 款車，8 張地圖。跟朋友搶車位、輪流挑戰停車、合作開機關，也能找電腦陪練。"
     />
     <title>這格我的！｜好友停車派對</title>
-    <link rel="stylesheet" href="style.css?v=010" />
+    <link rel="stylesheet" href="style.css?v=011" />
   </head>
   <body data-page="entry">
     <canvas id="asphalt" aria-hidden="true"></canvas>
     <header>
-      <a class="back" href="../?v=200#games" aria-label="回到遊戲中心"><i data-icon="left"></i>遊戲中心</a>
+      <a class="back" href="../?v=201#games" aria-label="回到遊戲中心"><i data-icon="left"></i>遊戲中心</a>
       <div class="utilities">
         <button data-do="help" aria-label="玩法說明" title="玩法說明"><i data-icon="help"></i></button>
         <button data-do="audio" aria-label="聲音設定" title="聲音設定"><i data-icon="sound"></i></button>
@@ -127,11 +127,14 @@
       <section class="result">
         <div class="strip"><b>P</b>本局成績<span id="round"></span></div>
         <div id="verdict"></div>
+        <div id="resultMode"></div>
         <div id="records"></div>
         <div id="review"></div>
-        <div class="row">
-          <button class="plain" data-do="leave">離開房間</button
-          ><button class="primary" data-do="again">再來一局</button>
+        <div class="row resultActions">
+          <button class="plain" data-do="leave">離開房間</button>
+          <button class="secondary" data-do="changeMode" id="changeMode">更換模式</button>
+          <button class="primary" data-do="again" id="again">再來一局</button>
+          <span id="waitingHost" hidden>等待房主開下一局或更換模式</span>
         </div>
       </section>
     </main>
@@ -143,7 +146,7 @@
       </div>
       <div id="dialogBody"></div>
     </dialog>
-    <footer><span>16 款車　 /　8 座停車場</span><span>PP-0.1.0</span></footer>
-    <script type="module" src="app.mjs?v=010"></script>
+    <footer><span>16 款車　 /　8 座停車場</span><span>PP-0.1.1</span></footer>
+    <script type="module" src="app.mjs?v=011"></script>
   </body>
 </html>

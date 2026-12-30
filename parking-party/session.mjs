@@ -1,5 +1,5 @@
 import { nonce, seatId, Wire } from './wire.mjs';
-import { BUILD, seat, room, home, start, step, special, resetCar, CARS, MAPS } from './core.mjs';
+import { BUILD, seat, room, home, start, step, special, resetCar, CARS, MAPS } from './core.mjs?v=011';
 
 const slot = 'parking-party:v1:resume';
 const clean = (v, n = 10) =>
@@ -81,7 +81,12 @@ export class Session {
   async restore(invite) {
     try {
       const data = JSON.parse(sessionStorage.getItem(slot));
-      if (!data || data.build !== BUILD || Date.now() - data.at > 240000 || (invite && invite !== data.s.code))
+      if (
+        !data ||
+        data.build !== BUILD ||
+        Date.now() - data.at > 240000 ||
+        (invite && invite !== data.s.code)
+      )
         return false;
       if (performance.getEntriesByType('navigation')[0]?.type !== 'reload') return false;
       this.key = data.key;
@@ -104,7 +109,10 @@ export class Session {
   persist() {
     if (!this.s || !this.me) return;
     try {
-      sessionStorage.setItem(slot, JSON.stringify({ build: BUILD, key: this.key, s: this.s, at: Date.now() }));
+      sessionStorage.setItem(
+        slot,
+        JSON.stringify({ build: BUILD, key: this.key, s: this.s, at: Date.now() })
+      );
     } catch {}
   }
   connect() {
@@ -241,6 +249,11 @@ export class Session {
       ) ||
       !Number.isInteger(s.map) ||
       !MAPS[s.map] ||
+      !Number.isInteger(s.layout) ||
+      s.layout < 0 ||
+      s.layout > 15 ||
+      !Array.isArray(s.played) ||
+      !Array.isArray(s.lastOpening) ||
       !['lobby', 'race', 'end'].includes(s.phase)
     )
       return;
@@ -253,7 +266,10 @@ export class Session {
       const g = s.game;
       if (
         !g ||
-        ![g.cars, g.targets, g.clouds, g.crates, g.results, g.out].every(Array.isArray) ||
+        ![g.cars, g.targets, g.clouds, g.crates, g.results, g.out, g.checks].every(Array.isArray) ||
+        !g.pad ||
+        !g.lives ||
+        g.checks.length !== 2 ||
         g.cars.length > 4 ||
         !g.cars.every(
           (c) =>
@@ -361,9 +377,17 @@ export class Session {
       this.wire?.broadcast({ type: 'talk', epoch: this.epoch, id, value: msg });
       return;
     }
-    if (id === s.host && kind === 'home') {
-      home(s);
+    // Ignore duplicate taps, out-of-phase requests and non-host round changes.
+    const launch = (kind === 'start' && s.phase === 'lobby') || (kind === 'again' && s.phase === 'end');
+    const configure = (kind === 'stop' && s.phase === 'race') || (kind === 'changeMode' && s.phase === 'end');
+    if (id === s.host && (launch || configure)) {
+      if (configure) home(s);
+      else if (!start(s)) {
+        this.ui.notify(s.phase === 'end' ? '請等離線車手重新連線' : '至少兩名車手，全員上線並準備才能出發');
+        return;
+      }
       this.inputs = {};
+      this.pressed = 0;
       this.change();
       return;
     }
@@ -378,14 +402,7 @@ export class Session {
       p.ready = false;
     } else if (kind === 'ready' && s.host !== id) p.ready = !!v;
     else if (id !== s.host) return;
-    else if (kind === 'start') {
-      if (!start(s)) {
-        this.ui.notify('至少兩名車手，全員上線並準備才能出發');
-        return;
-      }
-      this.inputs = {};
-      this.pressed = 0;
-    } else if (kind === 'remove') {
+    else if (kind === 'remove') {
       this.remove(v);
       return;
     } else if (
@@ -394,9 +411,12 @@ export class Session {
       v >= 0 &&
       v < (kind === 'map' ? 8 : 3)
     ) {
+      if (s[kind] === v) return;
       if (kind === 'mode' && this.local && v !== 0) {
-        this.ui.notify('技術停車與合作闖關請開好友房');
-        return;
+        // Practice has no room number. Enable invites in place for human-only modes.
+        this.local = false;
+        this.code = s.code = code();
+        this.connect();
       }
       s[kind] = v;
       if (s.mode) s.players = s.players.filter((p) => !p.bot);

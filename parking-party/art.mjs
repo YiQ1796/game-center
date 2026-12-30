@@ -8,12 +8,13 @@ import {
   hazards,
   clamp,
   angle,
-  SWITCH,
-  CHECKS,
+  STOPS,
+  POINT_GOAL,
+  CHANCES,
   inside,
   dist,
   fits,
-} from './core.mjs';
+} from './core.mjs?v=011';
 const dark = '#101b2b',
   cream = '#fff8da',
   pi = Math.PI;
@@ -652,6 +653,15 @@ function surface(c, s) {
   landmark(c, s);
   text(c, m.name, 560, 310, 64, '#eef2ff11', null, 530);
   if (s.mode === 1) {
+    c.save();
+    if (s.layout & 1) {
+      c.translate(W, 0);
+      c.scale(-1, 1);
+    }
+    if (s.layout & 2) {
+      c.translate(0, H);
+      c.scale(1, -1);
+    }
     c.beginPath();
     c.moveTo(100, 310);
     c.bezierCurveTo(160, 310, 168, 117, 300, 117);
@@ -659,7 +669,7 @@ function surface(c, s) {
     c.bezierCurveTo(825, 503, 684, 310, 930, 310);
     c.setLineDash([10, 18]);
     paint(c, null, '#f8dc8c7c', 6);
-    c.setLineDash([]);
+    c.restore();
   }
   for (const b of barriers(s)) prop(c, b, s.map);
   if (!s.mode) {
@@ -677,7 +687,7 @@ function surface(c, s) {
 }
 let floor, cacheKey;
 export function scenery(c, s) {
-  const key = s.map + '/' + s.mode;
+  const key = [s.map, s.mode, s.layout].join('/');
   if (cacheKey !== key) {
     floor = document.createElement('canvas');
     floor.width = W * 1.5;
@@ -712,14 +722,14 @@ export function scene(c, s, me, t, chat, positions) {
   const color = (id) => COLORS[s.players.findIndex((p) => p.id === id)];
   for (const b of hazards(s)) prop(c, b, s.map, t);
   if (s.mode === 1) {
-    CHECKS.forEach((p, i) => {
+    g.checks.forEach((p, i) => {
       dot(c, p.x, p.y, 43, i < g.passed ? '#27bd8b56' : '#f5e47339', i < g.passed ? '#51ebbb' : '#ffda54', 4);
       text(c, i < g.passed ? '通過' : i + 1, p.x, p.y, 26, cream, dark);
     });
   } else if (s.mode === 2) {
     if (!(s.map % 2)) {
-      dot(c, SWITCH.x, SWITCH.y, 53, g.pressed ? '#39c79b' : '#b96022', cream, 4);
-      text(c, g.opened ? '已解鎖' : g.pressed ? '壓住！' : '壓機關', SWITCH.x, SWITCH.y, 20, cream, dark);
+      dot(c, g.pad.x, g.pad.y, 53, g.pressed ? '#39c79b' : '#b96022', cream, 4);
+      text(c, g.opened ? '已解鎖' : g.pressed ? '壓住！' : '壓機關', g.pad.x, g.pad.y, 20, cream, dark);
     }
     for (const b of g.crates) {
       dot(c, b.x, b.y, b.r, '#18233885');
@@ -749,7 +759,13 @@ export function scene(c, s, me, t, chat, positions) {
       mirror(c, () => {
         rect(c, v.w * 0.3, 17, 6, 50, 3, '#07142650');
         for (let i = 0; i < 4; i++)
-          dot(c, v.w * 0.33 + Math.sin(t * 15 + i) * 4, 26 + (i + ((t * 4) % 1)) * 11, 6 + i * 2, '#dde8e949');
+          dot(
+            c,
+            v.w * 0.33 + Math.sin(t * 15 + i) * 4,
+            26 + (i + ((t * 4) % 1)) * 11,
+            6 + i * 2,
+            '#dde8e949'
+          );
       });
     }
     if (a.power) {
@@ -829,10 +845,14 @@ export function scene(c, s, me, t, chat, positions) {
       g.stop
         ? '這格我的！'
         : s.mode === 2
-          ? '全員停入自己的車位'
+          ? `全員各停 ${STOPS} 格`
           : s.mode === 1
-            ? '依序通過 1、2 再停車'
-            : '停穩 1.5 秒，拿下車位',
+            ? `過 1、2 號點，再停 ${STOPS} 格`
+            : s.rule === 2
+              ? `大風吹 · 漏停 ${CHANCES} 次出局`
+              : s.rule === 0
+                ? `停穩 1.5 秒，先搶 ${POINT_GOAL} 分`
+                : '停穩 1.5 秒，拿下車位',
       560,
       337,
       21,

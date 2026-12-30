@@ -1,5 +1,5 @@
 // The host owns the clock, controls, collision impulses, and scoring.
-export const BUILD = 'PP-0.1.0',
+export const BUILD = 'PP-0.1.1',
   W = 1120,
   H = 620,
   STEP = 1 / 60;
@@ -8,7 +8,12 @@ export const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 export const angle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 export const COLORS = ['#50f3ca', '#ffba49', '#89c6ff', '#fa91da'];
 export const MODES = ['搶車位', '技術停車', '合作闖關'];
-export const RULES = ['先搶 3 分', '限時 2 分鐘', '大風吹'];
+export const POINT_GOAL = 5,
+  CHANCES = 5,
+  HEAT_SECONDS = 30,
+  STOPS = 3,
+  TURN_SECONDS = 100;
+export const RULES = [`先搶 ${POINT_GOAL} 分`, '限時 2 分鐘', '大風吹'];
 export const SKILLS = {
   dash: ['極速短衝', '朝車頭瞬間加速', 5],
   surge: ['彈射起步', '短衝並免疫濕滑 2 秒', 7],
@@ -91,18 +96,62 @@ export const BAYS = [
   bay(222, 493, true),
   bay(560, 112),
   bay(560, 508),
+  bay(208, 310, true),
+  bay(912, 310, true),
 ];
 export const SWITCH = { x: 365, y: 130 },
   EXIT = { x: 714, y: 310 };
 const starts = [
   [110, 310, 0],
   [1010, 310, PI],
-  [560, 65, PI / 2],
-  [560, 555, -PI / 2],
+  [560, 75, PI / 2],
+  [560, 545, -PI / 2],
 ];
-export const spawns = (s) =>
-  s.mode === 2 ? [140, 265, 385, 495].map((y) => [115, y, 0]) : s.mode === 1 ? [[112, 310, 0]] : starts;
-export function barriers(s) {
+const sideBySide = [
+  [96, 265, 0],
+  [W - 96, H - 265, PI],
+  [96, H - 265, 0],
+  [W - 96, 265, PI],
+];
+// Only the host draws a new course. The deck and seed survive a reconnect.
+function pick(s, list) {
+  s.seed = (Math.imul(s.seed, 1664525) + 1013904223) >>> 0;
+  return list[Math.floor((s.seed / 4294967296) * list.length)];
+}
+export function nextMap(s) {
+  const pool = MAPS.map((m) => m.id).filter((id) => id !== s.map);
+  const fresh = pool.filter((id) => !s.played.includes(id));
+  return pick(s, fresh.length ? fresh : pool);
+}
+function rollCourse(s) {
+  s.map = nextMap(s);
+  const orientation = pick(
+    s,
+    [0, 1, 2, 3].filter((v) => s.layout < 0 || v !== (s.layout & 3))
+  );
+  s.layout = orientation + pick(s, [0, 4, 8, 12]);
+}
+// Reflect the actual geometry, including the checkpoints, gate switch and car headings.
+export function onCourse(s, p) {
+  return { ...p, x: s.layout & 1 ? W - p.x : p.x, y: s.layout & 2 ? H - p.y : p.y };
+}
+export function spawns(s) {
+  let grid;
+  if (s.mode === 2) grid = [140, 265, 385, 495].map((y) => [115, y, 0]);
+  else if (s.mode === 1) grid = [[112, 310, 0]];
+  else {
+    const crowded = s.players.length - (s.game?.out.length || 0) > 2;
+    grid = crowded ? sideBySide : starts;
+    if (s.game?.swapGrid) grid = [...grid.slice(2), ...grid.slice(0, 2)];
+  }
+  return grid.map(([x, y, a]) => {
+    const p = onCourse(s, { x, y });
+    if (s.layout & 1) a = PI - a;
+    if (s.layout & 2) a = -a;
+    return [p.x, p.y, a];
+  });
+}
+function baseBarriers(s) {
   const m = MAPS[s.map];
   if (s.mode === 2)
     return [
@@ -146,7 +195,10 @@ export function barriers(s) {
         two(93, 483, 102, 83, 'excavate')
       );
     case 6:
-      return two(329, 176, 65, 107, 'fir').concat(two(402, 467, 140, 56, 'fir'), two(83, 115, 76, 128, 'fir'));
+      return two(329, 176, 65, 107, 'fir').concat(
+        two(402, 467, 140, 56, 'fir'),
+        two(83, 115, 76, 128, 'fir')
+      );
     default:
       return two(371, 135, 146, 47, 'park').concat(
         two(389, 454, 150, 50, 'park'),
@@ -154,9 +206,32 @@ export function barriers(s) {
       );
   }
 }
+const obstacleCache = new WeakMap();
+export function barriers(s) {
+  if (s.game && obstacleCache.has(s.game)) return obstacleCache.get(s.game);
+  const offset = [0, 34, -36, 18][s.layout >> 2];
+  const obstacles = baseBarriers(s).map((b) => {
+    if (s.mode === 0 && b.x > 200 && b.x < W - 200) {
+      // Keep the central lane and the parking bays clear.
+      const left = b.x < W / 2,
+        top = b.y < H / 2;
+      const x = clamp(Math.min(b.x, W - b.x) + offset, 276 + b.w / 2, 487 - b.w / 2);
+      const y = clamp(Math.min(b.y, H - b.y) - offset / 2, 29 + b.h / 2, 250 - b.h / 2);
+      b.x = left ? x : W - x;
+      b.y = top ? y : H - y;
+    } else if (s.mode === 1 && b.kind !== 'park') {
+      b.x += offset;
+    } else if (s.mode === 2 && b.kind !== 'wall') {
+      b.x += offset;
+    }
+    return onCourse(s, b);
+  });
+  if (s.game) obstacleCache.set(s.game, obstacles);
+  return obstacles;
+}
 export function hazards(s) {
   const type = MAPS[s.map].hazard,
-    t = s.game?.time || 0;
+    t = (s.game?.time || 0) + (s.layout || 0) * 0.7;
   if (s.mode === 2)
     return !s.game?.opened && !s.game?.pressed && !(s.map % 2) ? [box(560, 310, 39, 180, 'gate')] : [];
   if (s.mode === 1) return [];
@@ -174,8 +249,24 @@ export const inside = (p, b, extra = 0) =>
 export function seat(id, name, car, bot = false) {
   return { id, name, car, bot, ready: bot, online: true, wins: 0, hits: 0, bill: 0 };
 }
-export function room(p, code = '') {
-  return { code, host: p.id, players: [p], mode: 0, rule: 0, map: 0, phase: 'lobby', game: null, round: 0 };
+export function room(p, code = '', seed = Math.floor(Math.random() * 4294967296)) {
+  const s = {
+    code,
+    host: p.id,
+    players: [p],
+    mode: 0,
+    rule: 0,
+    map: -1,
+    phase: 'lobby',
+    game: null,
+    round: 0,
+    seed,
+    layout: -1,
+    played: [],
+    lastOpening: [],
+  };
+  rollCourse(s);
+  return s;
 }
 function spawn(s, p, i) {
   const [x, y, a] = spawns(s)[i];
@@ -200,13 +291,22 @@ function spawn(s, p, i) {
     reset: 0,
   };
 }
+export function canStart(s) {
+  // A rematch keeps the seated roster. Only returning to settings requires readying again.
+  return (
+    (s.phase === 'lobby' || s.phase === 'end') &&
+    s.players.length >= 2 &&
+    s.players.length <= 4 &&
+    s.players.every(
+      (p) => p.online && (!p.bot || s.mode === 0) && (s.phase === 'end' || p.ready || p.id === s.host)
+    )
+  );
+}
 export function start(s) {
-  if (
-    s.players.length < 2 ||
-    s.players.length > 4 ||
-    s.players.some((p) => !p.online || (!p.ready && p.id !== s.host) || (s.mode && p.bot))
-  )
-    return false;
+  if (!canStart(s)) return false;
+  if (s.phase === 'end') rollCourse(s);
+  if (!s.played.includes(s.map)) s.played.push(s.map);
+  if (s.played.length === MAPS.length) s.played = [];
   s.round++;
   s.phase = 'race';
   s.game = {
@@ -216,7 +316,13 @@ export function start(s) {
     lap: 0,
     stop: 0,
     passed: 0,
-    limit: s.mode === 1 ? 65 : s.mode === 2 ? 180 : s.rule === 1 ? 120 : 0,
+    limit: s.mode === 1 ? TURN_SECONDS : s.mode === 2 ? 180 : s.rule === 1 ? 120 : 0,
+    stops: 0,
+    bayPool: [],
+    lastBays: [],
+    lives: Object.fromEntries(s.players.map((p) => [p.id, CHANCES])),
+    checks: CHECKS.map((p) => onCourse(s, p)),
+    pad: onCourse(s, SWITCH),
     clouds: [],
     results: [],
     out: [],
@@ -228,31 +334,96 @@ export function start(s) {
   setup(s);
   return true;
 }
+// Draw without replacement. Prefer bays clear of the starting grid, rotate
+// the first target between games, and never reuse a space from the previous heat.
+function drawBays(s, count, onGrid) {
+  const g = s.game;
+  const selected = [];
+  while (selected.length < count) {
+    let candidates = BAYS.map((_, i) => i).filter((i) => !selected.includes(i) && !g.lastBays.includes(i));
+    if (onGrid && g.cars.length === 2) {
+      // In a duel the first bay must be equidistant, regardless of the starting axis.
+      const fair = candidates.filter(
+        (i) => Math.abs(dist(g.cars[0], BAYS[i]) - dist(g.cars[1], BAYS[i])) < 1
+      );
+      if (fair.length) candidates = fair;
+    } else if (onGrid) {
+      const clear = candidates.filter((i) => g.cars.every((c) => dist(c, BAYS[i]) >= 155));
+      if (clear.length) candidates = clear;
+    }
+    if (!g.lap) {
+      const different = candidates.filter((i) => !s.lastOpening.includes(i));
+      if (different.length) candidates = different;
+    }
+    if (!candidates.some((i) => g.bayPool.includes(i))) g.bayPool = BAYS.map((_, i) => i);
+    const id = pick(
+      s,
+      candidates.filter((i) => g.bayPool.includes(i))
+    );
+    selected.push(id);
+    g.bayPool = g.bayPool.filter((i) => i !== id);
+  }
+  if (!g.lap) s.lastOpening = selected;
+  g.lastBays = selected;
+  return selected.map((i) => ({ ...BAYS[i] }));
+}
+function nextStops(s) {
+  const g = s.game;
+  if (s.mode === 1) {
+    const bays = [bay(932, 310), bay(465, 310, true), bay(134, 473)];
+    g.targets = [onCourse(s, bays[g.stops])];
+  } else {
+    const lanes = [112, 245, 377, 510];
+    g.targets = s.players.map((p, i) => ({
+      ...onCourse(s, bay(g.stops % 2 ? 112 : 929, lanes[(i + g.stops) % lanes.length])),
+      owner: p.id,
+    }));
+  }
+  for (const c of g.cars) {
+    c.hold = 0;
+    c.locked = false;
+    c.vx = c.vy = 0;
+  }
+  g.message = '';
+  g.seq++;
+}
 function setup(s) {
   const g = s.game,
     players = s.players.filter((p) => !g.out.includes(p.id));
   if (s.mode === 1) {
     g.cars = [spawn(s, s.players[g.turn], 0)];
-    g.targets = [bay(932, 310)];
     g.passed = 0;
-    g.limit = g.time + 65;
+    g.limit = g.time + TURN_SECONDS;
+    g.stops = 0;
+    nextStops(s);
   } else {
+    if (!s.mode) {
+      g.swapGrid = pick(s, [false, true]);
+      // When several drivers time out at once, leave at least one fair bay for the duel.
+      if (players.length === 2 && g.lastBays.length >= 3) {
+        const fairAxis = g.swapGrid ? 'y' : 'x';
+        if (BAYS.every((b, i) => b[fairAxis] !== (fairAxis === 'y' ? H : W) / 2 || g.lastBays.includes(i)))
+          g.swapGrid = !g.swapGrid;
+      }
+    }
     g.cars = players.map((p, i) => spawn(s, p, i));
-    g.targets =
-      s.mode === 2
-        ? players.map((p, i) => ({ ...bay(929, [112, 245, 377, 510][i]), owner: p.id }))
-        : s.rule === 2
-          ? players.slice(1).map((_, i) => BAYS[[0, 5, 6, 1, 2, 3, 4][(g.lap * 3 + i) % 7]])
-          : [BAYS[0]];
-    g.targets = g.targets.map((b) => ({ ...b }));
+    if (s.mode === 2) nextStops(s);
+    else {
+      if (s.rule === 2) {
+        g.limit = g.time + HEAT_SECONDS;
+        for (const c of g.cars) c.score = g.results.find((r) => r.id === c.id)?.score || 0;
+      }
+      g.targets = drawBays(s, s.rule === 2 ? players.length - 1 : 1, true);
+      g.seq++;
+    }
   }
   g.since = g.time;
   g.wait = g.lap || g.turn ? 2.4 : 3;
   g.stop = 0;
   g.message = '';
-  g.seq++;
 }
 export function home(s) {
+  if (s.game) rollCourse(s);
   s.game = null;
   s.phase = 'lobby';
   for (const p of s.players) p.ready = p.bot;
@@ -339,10 +510,11 @@ export function resetCar(s, id) {
   const i = g.cars.indexOf(c),
     all = spawns(s);
   const ordered = all.slice(i).concat(all.slice(0, i));
-  const [x, y, a] = ordered.find(([x, y]) => g.cars.every((o) => o === c || dist({ x, y }, o) > 93)) || all[i];
+  const [x, y, a] =
+    ordered.find(([x, y]) => g.cars.every((o) => o === c || dist({ x, y }, o) > 93)) || all[i];
   Object.assign(c, { x, y, a, vx: 0, vy: 0, hold: 0, reset: 4, slip: 0 });
   if (s.mode === 1) {
-    g.passed = 0;
+    if (!g.stops) g.passed = 0;
     c.wall++;
   }
 }
@@ -505,45 +677,51 @@ function finish(s, winners, text) {
   s.phase = 'end';
   for (const id of winners) s.players.find((p) => p.id === id).wins++;
 }
-function best(s, why) {
-  const g = s.game,
-    max = Math.max(...g.results.map((c) => c.score));
-  const ids = g.results.filter((c) => c.score === max && max > 0).map((c) => c.id);
+function best(s, why, eligible = s.game.results) {
+  const max = Math.max(...eligible.map((c) => c.score));
+  const ids = eligible.filter((c) => c.score === max && max > 0).map((c) => c.id);
   finish(s, ids, ids.length > 1 ? '平手！' : ids.length ? why : '本局無人停妥');
 }
 function advance(s) {
   const g = s.game;
+  if (g.nextStop) {
+    g.nextStop = false;
+    g.stops++;
+    nextStops(s);
+    return;
+  }
   if (s.mode === 1) {
     if (++g.turn < s.players.length) setup(s);
     else best(s, '技術王出爐！');
   } else if (s.mode === 2) {
     g.cars.forEach((c) => {
-      c.score = Number(c.locked) || 0;
+      c.score = g.stops + Number(!!c.locked);
       tally(s, c);
     });
-    const ok = g.cars.every((c) => c.locked);
+    const ok = g.cars.every((c) => c.score === STOPS);
     finish(s, ok ? s.players.map((p) => p.id) : [], ok ? '全員到位！' : '時間到，再合作一次吧');
   } else if (s.rule === 2) {
-    const loser = g.cars.find((c) => !c.locked);
-    g.out.push(loser.id);
     for (const c of g.cars) {
-      c.score = g.lap + Number(!!c.locked);
+      if (c.locked) c.score++;
+      else if (--g.lives[c.id] === 0) g.out.push(c.id);
       tally(s, c);
     }
-    if (g.out.length === s.players.length - 1) finish(s, [g.cars.find((c) => c.locked).id], '最後的車位！');
+    const remaining = g.cars.filter((c) => g.lives[c.id] > 0);
+    if (!remaining.length) best(s, '時間到，比停妥格數！', g.cars);
+    else if (remaining.length === 1) finish(s, [remaining[0].id], '最後的車位！');
     else {
       g.lap++;
       setup(s);
     }
   } else {
-    if ((!s.rule && g.cars.some((c) => c.score >= 3)) || (s.rule === 1 && g.time >= g.limit)) {
+    if ((!s.rule && g.cars.some((c) => c.score >= POINT_GOAL)) || (s.rule === 1 && g.time >= g.limit)) {
       g.cars.forEach((c) => tally(s, c));
-      best(s, s.rule ? '時間到！' : '先搶三分！');
+      best(s, s.rule ? '時間到！' : RULES[0]);
       return;
     }
     g.since = g.time;
     g.lap++;
-    g.targets = [BAYS[[0, 2, 3, 4, 1, 5, 6][(g.lap + 2 * (s.map % 3)) % 7]]];
+    g.targets = drawBays(s, 1, false);
     for (const c of g.cars) {
       c.hold = 0;
       c.vx = c.vy = 0;
@@ -561,35 +739,38 @@ function checkParking(s, dt) {
   if (s.mode === 1) {
     const c = g.cars[0],
       b = g.targets[0];
-    if (g.passed < 2 && dist(c, CHECKS[g.passed]) < 92) g.passed++;
+    if (g.passed < 2 && dist(c, g.checks[g.passed]) < 92) g.passed++;
     c.hold = g.passed === 2 && fits(c, b) ? c.hold + dt : 0;
     if (c.hold >= 1.5 || g.time >= g.limit) {
-      c.score =
-        c.hold >= 1.5
-          ? Math.max(
-              5,
-              Math.round(
-                72 + (g.limit - g.time) * 0.43 - dist(c, b) * 0.65 - c.wall * 6 - Math.abs(Math.sin(c.a)) * 22
-              )
-            )
-          : 0;
+      const parked = c.hold >= 1.5;
+      if (parked) {
+        c.precision = (c.precision || 0) + Math.max(0, 5 - dist(c, b) * 0.11 - Math.abs(Math.sin(c.a)) * 5);
+        if (g.stops + 1 < STOPS) {
+          g.nextStop = true;
+          notice(g, `第 ${g.stops + 1} 格停妥！`);
+          return;
+        }
+      }
+      const count = g.stops + Number(parked);
+      const speed = parked ? (10 * Math.max(0, g.limit - g.time)) / TURN_SECONDS : 0;
+      c.score = 25 * count + Math.max(0, Math.round((c.precision || 0) + speed - c.wall * 3));
       tally(s, c);
-      notice(g, c.score ? '停妥  ' + c.score + ' 分' : '挑戰時間到');
+      notice(g, (parked ? '停妥！' : '時間到　') + c.score + ' 分');
     }
     return;
   }
   if (s.mode === 2) {
     if (s.map % 2) g.opened ||= dist(g.crates[0], { x: 560, y: 310 }) > 109;
     else {
-      g.pressed = g.cars.some((c) => dist(c, SWITCH) < 56);
-      if (g.pressed && g.cars.some((c) => c.x > 645)) g.opened = true;
+      g.pressed = g.cars.some((c) => dist(c, g.pad) < 56);
+      if (g.pressed && g.cars.some((c) => onCourse(s, c).x > 645)) g.opened = true;
     }
     if (g.time >= g.limit) {
       notice(g, '時間到');
       return;
     }
-  } else if (s.rule === 1 && g.time >= g.limit) {
-    notice(g, '時間到');
+  } else if (g.limit && g.time >= g.limit) {
+    notice(g, s.rule === 2 ? '時間到，漏停扣 1 次' : '時間到');
     return;
   }
   for (const c of g.cars) {
@@ -608,7 +789,15 @@ function checkParking(s, dt) {
       g.targets[i].owner = c.id;
       const need = s.mode === 2 ? g.cars.length : g.cars.length - 1;
       if (g.cars.filter((c) => c.locked).length === need) {
-        notice(g, s.mode === 2 ? '合作成功' : '本輪結束');
+        if (s.mode === 2) {
+          g.nextStop = g.stops + 1 < STOPS;
+          notice(g, g.nextStop ? `全員停妥第 ${g.stops + 1} 格！` : '合作成功');
+        } else {
+          const missed = g.cars.find((a) => !a.locked);
+          const left = g.lives[missed.id] - 1;
+          const who = s.players.find((p) => p.id === missed.id).name;
+          notice(g, who + (left ? ` 剩 ${left} 次機會` : ' 出局'));
+        }
         break;
       }
     } else {
@@ -643,7 +832,8 @@ function nextPoint(from, to, blocks) {
   costs[0] = 0;
   for (;;) {
     let i = -1;
-    for (let j = 0; j < nodes.length; j++) if (!seen.has(j) && costs[j] < (i < 0 ? Infinity : costs[i])) i = j;
+    for (let j = 0; j < nodes.length; j++)
+      if (!seen.has(j) && costs[j] < (i < 0 ? Infinity : costs[i])) i = j;
     if (i < 0 || i === 1) break;
     seen.add(i);
     for (let j = 1; j < nodes.length; j++) {
