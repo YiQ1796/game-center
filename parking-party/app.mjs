@@ -1,0 +1,876 @@
+import { CARS, COLORS, SKILLS, MAPS, MODES, RULES, K, W, H, STEP, angle, active, dist } from './core.mjs';
+import { backdrop, showroom, preview, scenery, scene } from './art.mjs';
+import { Session } from './session.mjs';
+
+const $ = (id) => document.getElementById(id),
+  qa = (q) => [...document.querySelectorAll(q)];
+const icons = {
+  left: 'M15 5l-7 7 7 7',
+  right: 'M9 5l7 7-7 7',
+  plus: 'M12 5v14M5 12h14',
+  x: 'M6 6l12 12M6 18L18 6',
+  full: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
+  menu: 'M3 6h18M3 12h18M3 18h18',
+  help: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9a3 3 0 1 1 4 3q-1 .5-1 2M12 17h.1',
+  driver: 'M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2Z',
+  team: 'M14 8a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0M3 20c0-8 14-8 14 0M17 5q4 3 0 6M19 14q3 2 2 6',
+  bot: 'M12 3v4M9 3h6M4 7h16v13H4zM8 12v1m8-1v1M10 17h4M2 12v3M22 12v3',
+  chat: 'M4 4h16v13H9l-5 4zM8 9h8M8 13h4',
+  copy: 'M9 9h11v12H9zM5 16H4V4h11v1',
+  cars: 'M4 10l2-6h12l2 6M3 11h18v7H3zM6 14h2M16 14h2M5 19v2M19 19v2',
+  dice: 'M4 4h16v16H4zM8 8h.3M16 16h.3M8 16h.3M16 8h.3M12 12h.3',
+  sound: 'M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8M19 4q6 8 0 16',
+  off: 'M3 9h4l5-4v14l-5-4H3zM16 10l5 5M16 15l5-5',
+  horn: 'M3 10h6l9-5v14l-9-5H3zM6 14l2 6h3l-2-6M21 10v4',
+};
+const icon = (name) =>
+  '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.35" stroke-linecap="round" stroke-linejoin="round"><path d="' +
+  icons[name] +
+  '"/></svg>';
+for (const node of qa('[data-icon]')) node.innerHTML = icon(node.dataset.icon);
+const esc = (t) =>
+  String(t ?? '').replace(
+    /[&<>"']/g,
+    (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]
+  );
+const money = (v) => '$' + Number(v).toLocaleString('en-US');
+const pref = (k, f) => {
+  try {
+    return localStorage.getItem('pp1:' + k) ?? f;
+  } catch {
+    return f;
+  }
+};
+function save(k, v) {
+  try {
+    localStorage.setItem('pp1:' + k, v);
+  } catch {}
+}
+const pickName = () =>
+  ['甩尾阿吉', '車神小麥', '豆花姐', '巷口老王', '火速阿柴', '甜甜圈', '銀河司機', '快樂小陳'][
+    Math.floor(Math.random() * 8)
+  ];
+let myCar = Number(pref('car', 0)),
+  volume = Number(pref('volume', 0.36)),
+  silent = !!Number(pref('silent', 0)),
+  sound;
+if (!CARS[myCar]) myCar = 0;
+$('nick').value = pref('name', pickName());
+const params = new URLSearchParams(location.search);
+let invitation = /^\d{6}$/.test(params.get('room')) ? params.get('room') : '';
+const session = new Session({ status, notify, render, speak, exit: exitScreen });
+const talk = new Map(),
+  positions = new Map(),
+  held = new Set(),
+  fingers = new Map();
+let lastScreen = '',
+  lastLobby = '',
+  lastKey = '',
+  lastGoal = '',
+  lastScore = '',
+  lastCarTime = -2,
+  lastHorn = 0,
+  drawGarage = true,
+  toastTimer,
+  activeDialog = '',
+  lastSound = '';
+function status(t) {
+  $('net').disabled = !t.includes('點此重試');
+  $('net').textContent = t;
+  if (activeDialog === 'connecting' && $('connectStatus')) $('connectStatus').textContent = t;
+}
+function notify(t) {
+  clearTimeout(toastTimer);
+  $('feedback').textContent = t;
+  toastTimer = setTimeout(() => ($('feedback').textContent = ''), 3100);
+}
+function audioInit() {
+  if (!silent && window.AudioContext) {
+    try {
+      sound ??= new AudioContext();
+      if (sound.state === 'suspended') void sound.resume();
+    } catch {}
+  }
+}
+function beep(freq, duration = 0.17, type = 'sine', end = freq, amp = 0.17) {
+  if (silent || !sound || !volume) return;
+  const osc = sound.createOscillator(),
+    gain = sound.createGain(),
+    t = sound.currentTime;
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, t);
+  osc.frequency.linearRampToValueAtTime(end, t + duration);
+  gain.gain.setValueAtTime(0.001, t);
+  gain.gain.linearRampToValueAtTime(volume * amp, t + 0.012);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+  osc.connect(gain);
+  gain.connect(sound.destination);
+  osc.start();
+  osc.stop(t + duration + 0.01);
+}
+function speak(id, words) {
+  const p = session.s?.players.find((p) => p.id === id);
+  if (!p) return;
+  const horn = words === '!horn',
+    line = horn ? '叭叭！' : words;
+  if (silent && id !== session.id) return;
+  talk.set(id, { text: line, until: performance.now() + 2400 });
+  if (!session.s?.game?.cars.some((c) => c.id === id) || session.s.phase !== 'race')
+    notify(p.name + '　' + line);
+  if (horn) {
+    const f = [315, 384, 250, 195, 472, 548, 434, 370, 245, 217, 169, 290, 298, 358, 184, 128][p.car];
+    beep(f, 0.3, 'sawtooth', f * 0.93, 0.21);
+    beep(f * 1.27, 0.34, 'square', f * 1.22, 0.11);
+  } else beep(560, 0.1, 'sine', 750);
+}
+function setCar(id) {
+  myCar = (id + 16) % 16;
+  drawGarage = true;
+  save('car', myCar);
+  const v = CARS[myCar];
+  $('model').textContent = v.name;
+  $('spec').textContent = v.type + '　·　' + SKILLS[v.skill][0];
+  if (session.s?.phase === 'lobby') session.command('car', myCar);
+}
+function show(page) {
+  if (document.body.dataset.page === page && lastScreen) return;
+  lastScreen = page;
+  document.body.dataset.page = page;
+  for (const el of qa('main')) el.hidden = el.id !== page;
+  window.scrollTo(0, 0);
+  hide();
+  clearControls();
+  positions.clear();
+  lastSound = '';
+  if (page !== 'race') {
+    backdrop($('asphalt'));
+    drawGarage = true;
+  }
+}
+function exitScreen() {
+  setCar(myCar);
+  lastLobby = '';
+  document.querySelector('[data-do=join]').innerHTML = icon('team') + '加入房間';
+  talk.clear();
+  show('entry');
+  invitation = '';
+  history.replaceState(null, '', location.pathname + '?v=010');
+}
+function hide() {
+  activeDialog = '';
+  if ($('dialog').open) $('dialog').close();
+}
+function modal(name, title, body, wide = false) {
+  clearControls();
+  activeDialog = name;
+  $('dialog').classList.toggle('wide', wide);
+  $('dialogTitle').textContent = title;
+  $('dialogBody').innerHTML = body;
+  if (!$('dialog').open) $('dialog').showModal();
+  $('dialog').scrollTop = 0;
+}
+$('dialog').addEventListener('cancel', (e) => {
+  e.preventDefault();
+  closeDialog();
+});
+function closeDialog() {
+  if (activeDialog === 'connecting') session.leave();
+  hide();
+}
+$('dialog').addEventListener('click', (e) => {
+  if (e.target === $('dialog') && e.clientX < $('dialog').getBoundingClientRect().left) closeDialog();
+});
+function showJoin(v = invitation) {
+  modal(
+    'join',
+    '加入好友房間',
+    '<p>輸入房主提供的 6 位數字。</p><div class="field"><input id="roomInput" maxlength="6" inputmode="numeric" autocomplete="off" aria-label="房間號碼" placeholder="6 位房號" value="' +
+      esc(v) +
+      '"></div><p id="joinError"></p><button class="primary" data-do="confirmJoin">加入房間</button>'
+  );
+  $('roomInput').focus();
+}
+function showGarage() {
+  modal(
+    'cars',
+    '車庫 · 16 款',
+    '<p>全部車款自由選，好友可選同一款。</p><div class="tiles">' +
+      CARS.map(
+        (v) =>
+          '<button data-do="pick" data-v="' +
+          v.id +
+          '" class="' +
+          (v.id === myCar ? 'selected' : '') +
+          '" title="' +
+          SKILLS[v.skill][1] +
+          '"><canvas></canvas><span class="label">' +
+          v.name +
+          '</span><small>' +
+          SKILLS[v.skill][0] +
+          ' · ' +
+          SKILLS[v.skill][2] +
+          ' 秒</small></button>'
+      ).join('') +
+      '</div>',
+    true
+  );
+  qa('.tiles canvas').forEach((el, i) => preview(el, i, -0.94));
+}
+function mapThumb(el, s) {
+  el.width = 560;
+  el.height = 310;
+  const ctx = el.getContext('2d');
+  ctx.scale(0.5, 0.5);
+  scenery(ctx, s);
+}
+function maps() {
+  const s = session.s;
+  modal(
+    'maps',
+    '選擇場地',
+    '<div class="tiles">' +
+      MAPS.map(
+        (m) =>
+          '<button class="maps ' +
+          (s.map === m.id ? 'selected' : '') +
+          '" data-do="pickMap" data-v="' +
+          m.id +
+          '"><canvas></canvas>' +
+          m.name +
+          '<small>' +
+          (s.mode === 2 ? m.mission : s.mode === 1 ? '停車挑戰' : m.hint) +
+          '</small></button>'
+      ).join('') +
+      '</div><button class="plain" data-do="randomMap">隨機選一張</button>',
+    true
+  );
+  qa('.maps canvas').forEach((el, i) => mapThumb(el, { map: i, mode: s.mode }));
+}
+function pills(list, kind, sel, own) {
+  return list
+    .map(
+      (label, i) =>
+        '<button data-do="' +
+        kind +
+        '" data-v="' +
+        i +
+        '" class="' +
+        (i === sel ? 'selected' : '') +
+        '" ' +
+        (own ? '' : 'disabled') +
+        '>' +
+        label +
+        '</button>'
+    )
+    .join('');
+}
+function instructions(s) {
+  const m = MAPS[s.map];
+  if (s.mode === 1) return '每人 65 秒，依序經過 1、2 後停妥。越快越正越高分，撞牆會扣分。其他車手可觀戰互動。';
+  if (s.mode === 2)
+    return (
+      (s.map % 2
+        ? '合力推開通道的故障車，再停進各自車位。'
+        : '一人壓住機關，另一人穿過柵欄解鎖。全員停進各自車位。') + ' 限時 3 分鐘。'
+    );
+  return (
+    [
+      '大家搶同一格，停穩 1.5 秒得分，先拿 3 分就贏。',
+      '每格停穩 1.5 秒得分，兩分鐘內得分最高的人贏。',
+      '每輪少一個車位，停穩 1.5 秒鎖定。沒搶到的人淘汰。',
+    ][s.rule] +
+    ' 小心' +
+    m.hint +
+    '！'
+  );
+}
+function lobby(s) {
+  const own = session.owns;
+  $('roomType').textContent = session.local ? '電腦陪練' : '房號';
+  $('code').textContent = s.code;
+  if (session.local) $('net').disabled = true;
+  $('net').textContent = session.local ? '單人練習 · 可增加至 3 名對手' : $('net').textContent;
+  qa('[data-do=invite]')[0].hidden = session.local;
+  $('count').textContent = '車手  ' + s.players.length + ' / 4';
+  const plus = qa('[data-do=bot]')[0];
+  plus.hidden = !own || !!s.mode;
+  plus.disabled = s.players.length === 4;
+  $('slots').innerHTML = Array.from({ length: 4 }, (_, i) => {
+    const p = s.players[i];
+    if (!p) return '<div class="seat empty"><span>P' + (i + 1) + '</span>等待加入</div>';
+    return (
+      '<div class="seat" style="--player:' +
+      COLORS[i] +
+      '"><span>P' +
+      (i + 1) +
+      ' ' +
+      (!p.online ? '離線' : p.id === s.host ? '房主' : p.bot ? '電腦' : p.ready ? '已準備' : '準備中') +
+      '</span>' +
+      (own && p.id !== s.host
+        ? '<button data-do="remove" data-v="' +
+          p.id +
+          '" class="kick" aria-label="移除車手">' +
+          icon('x') +
+          '</button>'
+        : '') +
+      '<canvas></canvas><strong>' +
+      esc(p.name) +
+      (p.id === session.id ? '（你）' : '') +
+      '</strong><small>' +
+      CARS[p.car].name +
+      ' · ' +
+      p.wins +
+      ' 勝</small></div>'
+    );
+  }).join('');
+  qa('.seat canvas').forEach((el, i) => preview(el, s.players[i].car, -1.1));
+  $('who').textContent = own ? '房主可調整' : '由房主設定';
+  $('modeBtns').innerHTML = pills(MODES, 'mode', s.mode, own);
+  $('modeBtns').hidden = session.local;
+  $('subBtns').innerHTML = pills(RULES, 'rule', s.rule, own);
+  $('subBtns').hidden = !!s.mode;
+  $('mapBtn').disabled = !own;
+  $('mapText').innerHTML = MAPS[s.map].name + '<small>' + (own ? '更換地圖' : MAPS[s.map].hint) + '</small>';
+  $('explain').textContent = instructions(s);
+  mapThumb($('mini'), s);
+  const ready = s.players.length > 1 && s.players.every((p) => p.online && (p.ready || p.id === s.host));
+  $('launch').textContent = own
+    ? ready
+      ? '開始遊戲'
+      : s.players.length < 2
+        ? s.mode
+          ? '等待好友加入'
+          : '等好友或加入電腦'
+        : '等待車手準備'
+    : session.me?.ready
+      ? '取消準備'
+      : '我準備好了';
+  $('launch').disabled = own && !ready;
+}
+function results(s) {
+  const g = s.game;
+  $('round').textContent = '第 ' + s.round + ' 局';
+  const champs = s.players.filter((p) => g.winners.includes(p.id)).map((p) => p.name);
+  $('verdict').textContent =
+    s.mode === 2
+      ? g.message
+      : champs.length
+        ? champs.join('、') + (champs.length > 1 ? ' 平手！' : ' 奪冠！')
+        : g.message;
+  const list = [...s.players].sort(
+    (a, b) => Number(g.winners.includes(b.id)) - Number(g.winners.includes(a.id))
+  );
+  $('records').innerHTML = list
+    .map((p) => {
+      const r = g.results.find((a) => a.id === p.id),
+        score =
+          s.mode === 2
+            ? r.score
+              ? '停妥'
+              : '未停妥'
+            : s.mode === 0 && s.rule === 2
+              ? '存活 ' + r.score + ' 輪'
+              : r.score + ' 分';
+      return (
+        '<div class="record"><canvas></canvas><div><strong>' +
+        esc(p.name) +
+        '</strong><small>本局撞人 ' +
+        r.hit +
+        ' 次 · 維修 ' +
+        money(r.fee) +
+        '</small><small>本房累積 ' +
+        p.wins +
+        ' 勝 · 撞人 ' +
+        p.hits +
+        ' 次 · ' +
+        money(p.bill) +
+        '</small></div><b>' +
+        score +
+        '</b></div>'
+      );
+    })
+    .join('');
+  qa('.record canvas').forEach((el, i) => preview(el, list[i].car, -1));
+  const high = (field) => [...g.results].sort((a, b) => b[field] - a[field])[0];
+  const find = (r) => s.players.find((p) => p.id === r.id).name;
+  $('review').textContent = high('hit').hit
+    ? '鈑金殺手　' + find(high('hit')) + '　·　最高維修費　' + money(high('fee'))
+    : high('fee').fee
+      ? '最貴的擦傷　' + find(high('fee')) + '　' + money(high('fee'))
+      : '全員零事故！';
+  const btn = qa('[data-do=again]')[0];
+  btn.disabled = !session.owns;
+  btn.textContent = session.owns ? '再來一局' : '等房主回房';
+}
+function render() {
+  const s = session.s;
+  if (!s) return;
+  const switched = lastScreen !== s.phase;
+  show(s.phase);
+  if (s.phase === 'lobby') {
+    const next = JSON.stringify(s);
+    if (next !== lastLobby || switched) {
+      lastLobby = next;
+      lobby(s);
+    }
+    if (session.me && myCar !== session.me.car) {
+      myCar = session.me.car;
+      save('car', myCar);
+    }
+  } else if (s.phase === 'end' && switched) {
+    results(s);
+    beep(490, 0.43, 'triangle', 780);
+  }
+  if (switched) {
+    lastKey = '';
+    lastScore = '';
+    lastGoal = '';
+    talk.clear();
+  }
+}
+function openAudio() {
+  modal(
+    'sound',
+    '聲音和互動',
+    '<label for="vol">音效音量　<span id="level">' +
+      Math.round(volume * 100) +
+      '%</span></label><input id="vol" type="range" min="0" max="100" value="' +
+      Math.round(volume * 100) +
+      '"><button data-do="mute" class="plain">' +
+      (silent ? '解除靜音' : '靜音並隱藏好友短句') +
+      '</button>'
+  );
+  $('vol').oninput = (e) => {
+    volume = e.target.value / 100;
+    save('volume', volume);
+    $('level').textContent = e.target.value + '%';
+  };
+}
+function help() {
+  const skill = SKILLS[CARS[myCar].skill];
+  modal(
+    'help',
+    '開車小抄',
+    '<p><b>怎麼停車？</b><br>整台車進入亮起的格子，對齊長邊，車頭朝哪邊都行。按住手煞車停穩 1.5 秒。</p><p><b>電腦</b><br>方向鍵或 WASD 駕駛。往後按住會倒車。空白鍵手煞車，E 放技能，H 按喇叭，R 重置。</p><p><b>手機</b><br>建議橫放。左手按方向，右手按踏板。煞車按住可倒車，技能和喇叭可直接點。</p><p><b>' +
+      CARS[myCar].name +
+      ' · ' +
+      skill[0] +
+      '</b><br>' +
+      skill[1] +
+      '，冷卻 ' +
+      skill[2] +
+      ' 秒。</p><p>好友房以房主的裝置運算，對局時請留在前景。離線短暫保留座位。維修費只供娛樂。</p>'
+  );
+}
+function interaction() {
+  modal(
+    'talk',
+    '車窗喊話',
+    '<div class="talkBtns">' +
+      ['這格我的！', '駕照雞腿換的？', '撞得起嗎？', '讓我一下！', '我來壓機關', '漂亮！']
+        .map((t) => '<button class="plain" data-do="say">' + t + '</button>')
+        .join('') +
+      '</div><div class="field"><input aria-label="自訂短句" id="words" autocomplete="off" placeholder="自訂短句，最多 22 字" maxlength="22"></div><button class="primary" data-do="send">送出短句</button><button class="plain" data-do="horn">按喇叭</button><button data-do="audio">聲音及靜音設定</button>'
+  );
+}
+function menu() {
+  modal(
+    'menu',
+    '對局選單',
+    '<p>' +
+      instructions(session.s) +
+      '</p><p>' +
+      esc($('net').textContent) +
+      '</p><button class="primary" data-do="close">回到賽場</button><button class="plain" data-do="resetCar">車輛卡住？重置位置</button><div class="row"><button class="plain" data-do="help">操作</button><button class="plain" data-do="audio">音量</button><button class="plain" data-do="full">全螢幕</button></div>' +
+      (session.owns ? '<button class="plain" data-do="stop">中止本局，回到房間</button>' : '') +
+      '<button data-do="leave">離開房間</button>'
+  );
+}
+async function handle(action, btn) {
+  const s = session.s,
+    val = btn?.dataset.v;
+  const name = $('nick').value.trim() || pickName();
+  switch (action) {
+    case 'dice':
+      $('nick').value = pickName();
+      break;
+    case 'retry':
+      if (!session.local && session.owns) session.connect();
+      break;
+    case 'create':
+    case 'practice':
+      save('name', name);
+      await session.create(name, myCar, action === 'practice');
+      break;
+    case 'join':
+      showJoin();
+      break;
+    case 'confirmJoin': {
+      const id = $('roomInput').value.trim();
+      if (!/^\d{6}$/.test(id)) {
+        $('joinError').textContent = '請輸入正確的 6 位房號';
+        return;
+      }
+      save('name', name);
+      modal(
+        'connecting',
+        '加入 ' + id,
+        '<p id="connectStatus">尋找房主中…</p><button class="plain" data-do="close">取消</button>'
+      );
+      await session.join(name, myCar, id);
+      break;
+    }
+    case 'invite': {
+      const url = new URL(location.href);
+      url.search = '?v=010&room=' + s.code;
+      url.hash = '';
+      try {
+        await navigator.clipboard.writeText(url.href);
+        notify('已複製邀請連結 · ' + s.code);
+      } catch {
+        modal(
+          'share',
+          '邀請好友',
+          '<p>房號 ' +
+            s.code +
+            '</p><div class="field"><input id="share" readonly value="' +
+            esc(url.href) +
+            '"></div><p>請選取並複製連結給好友。</p>'
+        );
+        $('share').select();
+      }
+      break;
+    }
+    case 'garage':
+      showGarage();
+      break;
+    case 'pick':
+      setCar(+val);
+      hide();
+      break;
+    case 'prev':
+    case 'next':
+      setCar(myCar + (action === 'next' ? 1 : -1));
+      break;
+    case 'mode':
+    case 'rule':
+      session.command(action, +val);
+      break;
+    case 'maps':
+      maps();
+      break;
+    case 'pickMap':
+    case 'randomMap':
+      session.command('map', action === 'pickMap' ? +val : Math.floor(Math.random() * 8));
+      hide();
+      break;
+    case 'bot':
+      session.addBot();
+      break;
+    case 'remove':
+      if (val.startsWith('bot') || confirm('將這名車手移出房間？')) session.command('remove', val);
+      break;
+    case 'launch':
+      if (session.owns) session.command('start');
+      else session.command('ready', !session.me.ready);
+      break;
+    case 'leave':
+      if (s.phase === 'race' && !confirm('離開會讓這一局結束，確定離開？')) return;
+      session.leave();
+      break;
+    case 'stop':
+      if (!confirm('這局不計成績，讓所有人回到房間？')) return;
+    case 'again':
+      session.command('home');
+      break;
+    case 'resetCar':
+      session.command('reset');
+      hide();
+      break;
+    case 'skill':
+      session.command('skill');
+      break;
+    case 'talk':
+      interaction();
+      break;
+    case 'horn':
+      session.command('speak', '!horn');
+      hide();
+      break;
+    case 'send':
+    case 'say': {
+      const words = action === 'send' ? $('words').value.trim() : btn.textContent;
+      if (!words) return;
+      session.command('speak', words);
+      hide();
+      break;
+    }
+    case 'audio':
+      openAudio();
+      break;
+    case 'mute':
+      silent = !silent;
+      save('silent', Number(silent));
+      qa('[data-do=audio]')[0].innerHTML = icon(silent ? 'off' : 'sound');
+      hide();
+      break;
+    case 'help':
+      help();
+      break;
+    case 'menu':
+      menu();
+      break;
+    case 'close':
+      closeDialog();
+      break;
+    case 'full':
+      try {
+        if (document.fullscreenElement) await document.exitFullscreen();
+        else await document.documentElement.requestFullscreen();
+      } catch {
+        if (activeDialog) hide();
+        notify('瀏覽器不支援全螢幕，可橫放手機遊玩');
+      }
+      break;
+  }
+}
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-do]');
+  if (!btn) return;
+  audioInit();
+  if (btn.dataset.do !== 'horn') beep(330, 0.066, 'triangle', 515, 0.11);
+  handle(btn.dataset.do, btn).catch((err) => {
+    console.error(err);
+    notify('操作失敗，請確認連線再試一次');
+  });
+});
+
+const keys = {
+  ArrowUp: K.GO,
+  KeyW: K.GO,
+  ArrowDown: K.BACK,
+  KeyS: K.BACK,
+  ArrowLeft: K.L,
+  KeyA: K.L,
+  ArrowRight: K.R,
+  KeyD: K.R,
+  Space: K.BRAKE,
+};
+function updateControls() {
+  let mask = 0;
+  for (const key of held) mask |= keys[key];
+  for (const n of fingers.values()) mask |= n;
+  for (const el of qa('[data-key]')) el.classList.toggle('down', !!(mask & Number(el.dataset.key)));
+  if (mask !== session.pressed) session.keys(mask);
+}
+function clearControls() {
+  held.clear();
+  fingers.clear();
+  updateControls();
+}
+window.addEventListener('blur', clearControls);
+document.addEventListener('visibilitychange', clearControls);
+window.addEventListener('keydown', (e) => {
+  if ($('dialog').open) {
+    if (
+      e.key === 'Enter' &&
+      !e.isComposing &&
+      e.target.tagName === 'INPUT' &&
+      ['talk', 'join'].includes(activeDialog)
+    ) {
+      e.preventDefault();
+      void handle(activeDialog === 'talk' ? 'send' : 'confirmJoin');
+    }
+    return;
+  }
+  if (lastScreen !== 'race' || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.code in keys) {
+    e.preventDefault();
+    held.add(e.code);
+    updateControls();
+  } else if (!e.repeat) {
+    const action = { KeyR: 'resetCar', KeyH: 'horn', KeyE: 'skill', Escape: 'menu', KeyT: 'talk' }[e.code];
+    if (action) {
+      e.preventDefault();
+      void handle(action);
+    }
+  }
+});
+window.addEventListener('keyup', (e) => {
+  if (held.delete(e.code)) updateControls();
+});
+for (const el of qa('[data-key]')) {
+  el.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    el.setPointerCapture(e.pointerId);
+    fingers.set(e.pointerId, +el.dataset.key);
+    updateControls();
+  });
+  for (const type of ['pointercancel', 'lostpointercapture', 'pointerup'])
+    el.addEventListener(type, (e) => {
+      fingers.delete(e.pointerId);
+      updateControls();
+    });
+}
+$('race').addEventListener('contextmenu', (e) => e.preventDefault());
+function hud(s, t) {
+  const g = s.game,
+    a = active(s, session.id),
+    m = MAPS[s.map];
+  const driver = s.players[g.turn];
+  const waiting = g.wait ? Math.ceil(g.wait) : 0;
+  const soundKey = s.round + '-' + g.seq + '-' + waiting + '-' + g.message;
+  if (soundKey !== lastSound) {
+    lastSound = soundKey;
+    beep(waiting ? 350 : g.stop ? 615 : 710, 0.19, 'sine', waiting ? 340 : 900);
+  }
+  if (a?.impact > 0.5 && t - lastHorn > 0.38) {
+    lastHorn = t;
+    beep(147, 0.15, 'sawtooth', 33, 0.42);
+  }
+  let objective = MODES[s.mode] + ' · ' + m.name;
+  let goal =
+    s.mode === 0
+      ? s.rule === 2
+        ? '大風吹 · 第 ' + (g.lap + 1) + ' 輪'
+        : RULES[s.rule] + ' · 停穩 1.5 秒'
+      : '';
+  if (s.mode === 1)
+    goal =
+      (a ? '換你開' : driver.name + ' 挑戰中') +
+      ' · ' +
+      (g.passed < 2 ? '通過 ' + (g.passed + 1) + ' 號點' : '停進黃格');
+  if (s.mode === 2)
+    goal = g.opened
+      ? '停進自己的 P' + (s.players.indexOf(session.me) + 1) + ' 車位'
+      : s.map % 2
+        ? '推開通道的故障車'
+        : g.pressed
+          ? '壓住機關，讓隊友過門'
+          : '一人壓機關，一人過門';
+  if (!a && s.mode !== 1) goal = g.out.includes(session.id) ? '已淘汰 · 觀戰中' : '已停妥 · 等待其他車手';
+  if (lastGoal !== objective + goal) {
+    $('objective').textContent = objective;
+    $('goal').textContent = goal;
+    lastGoal = objective + goal;
+  }
+  const n = g.limit ? Math.max(0, Math.ceil(g.limit - g.time)) : Math.floor(g.time);
+  const clock = Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0');
+  if ($('timer').textContent !== clock) $('timer').textContent = clock;
+  const info = s.players
+    .map((p, i) => {
+      const q = g.cars.find((c) => c.id === p.id),
+        r = g.results.find((c) => c.id === p.id);
+      const count = !p.online
+        ? '離線'
+        : g.out.includes(p.id)
+          ? '出局'
+          : q?.locked
+            ? '已停妥'
+            : s.mode === 1
+              ? r
+                ? r.score + ' 分'
+                : q
+                  ? '挑戰中'
+                  : '等待'
+              : s.mode === 2 || s.rule === 2
+                ? ''
+                : (q?.score || 0) + ' 分';
+      return (
+        '<span style="color:' +
+        COLORS[i] +
+        '">P' +
+        (i + 1) +
+        ' ' +
+        esc(p.id === session.id ? '你' : p.name) +
+        ' ' +
+        esc(count) +
+        '</span>'
+      );
+    })
+    .join('');
+  if (lastScore !== info) {
+    $('score').innerHTML = info;
+    lastScore = info;
+  }
+  const label = !a ? '觀戰中' : a.cool > 0 ? Math.ceil(a.cool) + ' 秒' : SKILLS[CARS[a.car].skill][0];
+  if (lastKey !== label) {
+    $('skill').textContent = label;
+    $('keySkill').textContent = a ? 'E　' + label : label;
+    for (const e of [$('skill'), $('keySkill')]) e.disabled = !a || a.cool > 0;
+    lastKey = label;
+  }
+}
+const canvas = $('track');
+let simTime = performance.now(),
+  lastFrame = simTime,
+  remain = 0;
+function simulate() {
+  const t = performance.now();
+  remain += Math.min((t - simTime) / 1000, 0.18);
+  simTime = t;
+  while (remain >= STEP) {
+    session.tick();
+    remain -= STEP;
+  }
+}
+function draw(t) {
+  requestAnimationFrame(draw);
+  const dt = Math.min((t - lastFrame) / 1000, 0.1);
+  lastFrame = t;
+  simulate();
+  if (lastScreen === 'entry') {
+    if (drawGarage || (myCar >= 9 && t - lastCarTime > 56)) {
+      showroom($('display'), myCar, t / 1000);
+      drawGarage = false;
+      lastCarTime = t;
+    }
+    return;
+  }
+  if (lastScreen !== 'race') return;
+  const s = session.s,
+    g = s.game;
+  if (!session.owns) {
+    // Interpolate snapshots at display rate, with bounded extrapolation during jitter.
+    const delay = Math.min(0.12, (t - session.since) / 1000);
+    for (const c of g.cars) {
+      let p = positions.get(c.id);
+      if (!p || dist(p, c) > 110 || g.wait) positions.set(c.id, (p = { x: c.x, y: c.y, a: c.a }));
+      const k = 1 - Math.exp(-dt * (c.id === session.id ? 31 : 23));
+      p.x += (c.x + c.vx * delay - p.x) * k;
+      p.y += (c.y + c.vy * delay - p.y) * k;
+      p.a += angle(c.a - p.a) * k;
+    }
+  }
+  const c = canvas.getContext('2d');
+  c.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
+  c.lineJoin = 'round';
+  c.lineCap = 'round';
+  scene(c, s, session.id, t / 1000, talk, positions);
+  hud(s, t / 1000);
+}
+function resize() {
+  backdrop($('asphalt'));
+  drawGarage = true;
+  if (lastScreen === 'lobby') lobby(session.s);
+  if (activeDialog === 'cars') qa('.tiles canvas').forEach((el, i) => preview(el, i, -0.94));
+}
+async function init() {
+  if (silent) qa('[data-do=audio]')[0].innerHTML = icon('off');
+  canvas.width = W * 1.5;
+  canvas.height = H * 1.5;
+  window.addEventListener('resize', resize);
+  show('entry');
+  setCar(myCar);
+  resize();
+  requestAnimationFrame(draw);
+  setInterval(() => {
+    if (document.hidden) simulate();
+  }, 80);
+  const loaded = await session.restore(invitation);
+  if (!loaded && invitation) {
+    document.querySelector('[data-do=join]').innerHTML = icon('team') + '加入 ' + invitation + ' 號房';
+    notify('已帶入房號 ' + invitation + '，填好暱稱後按加入房間');
+  }
+}
+init();

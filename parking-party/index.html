@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no" />
+    <meta name="theme-color" content="#162436" />
+    <meta
+      name="description"
+      content="這格我的！16 款車，8 張地圖。跟朋友搶車位、輪流挑戰停車、合作開機關，也能找電腦陪練。"
+    />
+    <title>這格我的！｜好友停車派對</title>
+    <link rel="stylesheet" href="style.css?v=010" />
+  </head>
+  <body data-page="entry">
+    <canvas id="asphalt" aria-hidden="true"></canvas>
+    <header>
+      <a class="back" href="../?v=200#games" aria-label="回到遊戲中心"><i data-icon="left"></i>遊戲中心</a>
+      <div class="utilities">
+        <button data-do="help" aria-label="玩法說明" title="玩法說明"><i data-icon="help"></i></button>
+        <button data-do="audio" aria-label="聲音設定" title="聲音設定"><i data-icon="sound"></i></button>
+        <button data-do="full" aria-label="切換全螢幕" title="切換全螢幕"><i data-icon="full"></i></button>
+      </div>
+    </header>
+    <main id="entry" class="screen">
+      <section class="showcase">
+        <h1 aria-label="這格我的！"><span>這格</span><em>我的！</em></h1>
+        <div class="subtitle"><span></span>好友停車派對<span></span></div>
+        <div class="displayCar">
+          <canvas id="display" aria-label="選擇車款"></canvas>
+          <button data-do="prev" class="cycle" aria-label="上一款車"><i data-icon="left"></i></button>
+          <button data-do="next" class="cycle" aria-label="下一款車"><i data-icon="right"></i></button>
+        </div>
+        <div class="plate">
+          <div>
+            <div id="model"></div>
+            <div id="spec"></div>
+          </div>
+          <button class="soft" data-do="garage"><i data-icon="cars"></i>換車款</button>
+        </div>
+      </section>
+      <section class="ticket">
+        <div class="strip"><b>P</b><span>停車通行證</span><span class="quantity">2–4 人連線</span></div>
+        <div class="ticketBody">
+          <label for="nick">車手暱稱</label>
+          <div class="field">
+            <i data-icon="driver"></i
+            ><input
+              id="nick"
+              enterkeyhint="done"
+              maxlength="10"
+              placeholder="輸入暱稱"
+              autocomplete="off"
+              aria-label="車手暱稱"
+            /><button data-do="dice" aria-label="隨機暱稱" title="隨機暱稱"><i data-icon="dice"></i></button>
+          </div>
+          <div class="perf"></div>
+          <button class="primary" data-do="create"><i data-icon="plus"></i>建立房間</button>
+          <button class="secondary" data-do="join"><i data-icon="team"></i>加入房間</button>
+          <button class="plain" data-do="practice"><i data-icon="bot"></i>和電腦練習</button>
+        </div>
+      </section>
+    </main>
+    <main id="lobby" class="screen" hidden>
+      <div class="roomHead">
+        <div><span id="roomType">房號</span> <strong id="code"></strong></div>
+        <button class="small primary" data-do="invite"><i data-icon="copy"></i>複製邀請</button>
+        <button class="soft small" data-do="leave">離開</button>
+      </div>
+      <button class="net" id="net" data-do="retry" disabled></button>
+      <div class="roomGrid">
+        <section class="roster">
+          <div class="titleLine">
+            <h2 id="count">車手</h2>
+            <button class="small soft" data-do="bot"><i data-icon="plus"></i>電腦車手</button>
+          </div>
+          <div id="slots"></div>
+          <div class="row">
+            <button class="small soft" data-do="garage">更換車款</button
+            ><button class="small soft" data-do="talk">打招呼</button>
+          </div>
+        </section>
+        <section class="settings">
+          <div class="titleLine">
+            <h2>本局設定</h2>
+            <small id="who"></small>
+          </div>
+          <div id="modeBtns" class="pills"></div>
+          <div id="subBtns" class="pills"></div>
+          <button id="mapBtn" data-do="maps"><canvas id="mini"></canvas><span id="mapText"></span></button>
+          <p id="explain"></p>
+          <button class="primary" id="launch" data-do="launch">開始遊戲</button>
+        </section>
+      </div>
+    </main>
+    <main id="race" hidden>
+      <div class="hud">
+        <div class="gameinfo"><b id="objective"></b><span id="goal"></span></div>
+        <strong id="timer"></strong>
+        <button data-do="talk" title="互動" aria-label="互動"><i data-icon="chat"></i></button>
+        <button data-do="menu" aria-label="選單" title="選單"><i data-icon="menu"></i></button>
+      </div>
+      <div id="stadium">
+        <canvas id="track" aria-label="俯視停車場"></canvas>
+        <div id="score"></div>
+      </div>
+      <div id="control">
+        <div class="cluster steering">
+          <button data-key="1" aria-label="左轉"><i data-icon="left"></i></button
+          ><button data-key="2" aria-label="右轉"><i data-icon="right"></i></button>
+        </div>
+        <div class="cluster skills">
+          <button data-do="horn"><i data-icon="horn"></i><span>喇叭</span></button
+          ><button data-do="skill" id="skill"></button>
+        </div>
+        <div class="cluster pedals">
+          <button data-key="16">手煞</button><button data-key="8">煞車<small>倒車</small></button
+          ><button data-key="4">油門</button>
+        </div>
+      </div>
+      <div id="keyboard">
+        <span><kbd>W A S D</kbd> 或方向鍵駕駛</span><span><kbd>空白</kbd> 手煞車</span
+        ><button data-do="skill" id="keySkill">技能</button><button data-do="horn"><kbd>H</kbd> 喇叭</button
+        ><button data-do="resetCar"><kbd>R</kbd> 重置</button>
+      </div>
+    </main>
+    <main id="end" class="screen" hidden>
+      <section class="result">
+        <div class="strip"><b>P</b>本局成績<span id="round"></span></div>
+        <div id="verdict"></div>
+        <div id="records"></div>
+        <div id="review"></div>
+        <div class="row">
+          <button class="plain" data-do="leave">離開房間</button
+          ><button class="primary" data-do="again">再來一局</button>
+        </div>
+      </section>
+    </main>
+    <div id="feedback" role="status"></div>
+    <dialog id="dialog" aria-labelledby="dialogTitle">
+      <div class="titleLine">
+        <h2 id="dialogTitle"></h2>
+        <button data-do="close" aria-label="關閉" class="close"><i data-icon="x"></i></button>
+      </div>
+      <div id="dialogBody"></div>
+    </dialog>
+    <footer><span>16 款車　 /　8 座停車場</span><span>PP-0.1.0</span></footer>
+    <script type="module" src="app.mjs?v=010"></script>
+  </body>
+</html>

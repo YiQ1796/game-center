@@ -1,0 +1,760 @@
+// The host owns the clock, controls, collision impulses, and scoring.
+export const BUILD = 'PP-0.1.0',
+  W = 1120,
+  H = 620,
+  STEP = 1 / 60;
+export const clamp = (x, min, max) => Math.max(min, Math.min(max, x));
+export const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+export const angle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+export const COLORS = ['#50f3ca', '#ffba49', '#89c6ff', '#fa91da'];
+export const MODES = ['搶車位', '技術停車', '合作闖關'];
+export const RULES = ['先搶 3 分', '限時 2 分鐘', '大風吹'];
+export const SKILLS = {
+  dash: ['極速短衝', '朝車頭瞬間加速', 5],
+  surge: ['彈射起步', '短衝並免疫濕滑 2 秒', 7],
+  shield: ['穩如泰山', '3 秒內難以撞動', 7],
+  shove: ['開路震波', '推開附近的車', 8],
+  pivot: ['靈巧急轉', '短時間原地快速轉向', 4],
+  brake: ['精準急停', '立即停車並對正最近的車格方向', 5],
+  turbo: ['渦輪增壓', '3 秒內提高加速與極速', 7],
+  smoke: ['烏煙瘴氣', '車尾噴煙，讓對手減速打滑', 6],
+  glue: ['強力抓地', '4 秒內防滑，煞車更俐落', 6],
+  siren: ['大聲公', '讓附近對手短暫減速', 7],
+  camp: ['駐車支架', '立即煞停並增加 2 秒抗撞力', 6],
+  ram: ['鏟斗開路', '往前衝，短暫提高撞擊力', 7],
+  reverse: ['倒車暴衝', '往車尾方向快速脫身', 5],
+  splash: ['海水潑灑', '在車尾留下一攤濕滑水漬', 6],
+  harvest: ['田野旋風', '噴出兩團泥煙並加強抓地', 8],
+  heavy: ['重裝衝鋒', '3 秒內增加推力、加速與極速', 9],
+};
+export const CARS = [
+  ['緋焰 X9', '低趴超跑', '#fb453c', 254, 3.26, 0.95, 'dash', 68, 38, 3800],
+  ['晴空 GT', '流線跑車', '#30c6f1', 246, 3.5, 1, 'turbo', 66, 37, 2600],
+  ['黑曜典藏', '雙色豪華轎車', '#4f4769', 203, 2.95, 1.52, 'shield', 80, 40, 4500],
+  ['金剛 VX', '豪華越野車', '#f6ad2a', 204, 3.12, 1.75, 'shove', 73, 42, 1800],
+  ['極光 E1', '電動超跑', '#b8f5ed', 244, 3.4, 1, 'surge', 65, 37, 5200],
+  ['柚子糖', '迷你小車', '#ffcd37', 195, 4.35, 0.75, 'pivot', 51, 34, 45],
+  ['青蘋果', '都會掀背車', '#8dd758', 212, 3.92, 0.9, 'brake', 58, 36, 68],
+  ['莓果號', '家庭轎車', '#f46ca9', 215, 3.58, 1.2, 'glue', 67, 37, 85],
+  ['薄荷旅人', '露營休旅車', '#40cba9', 191, 3.22, 1.41, 'camp', 74, 39, 120],
+  ['阿伯的發財車', '鏽蝕小貨車', '#378ae1', 190, 3.44, 1.57, 'smoke', 69, 38, 3],
+  ['工地戰神', '老工程車', '#ef9539', 179, 2.92, 2.05, 'ram', 76, 42, 5],
+  ['報廢邊緣', '膠帶拼裝車', '#b69a7a', 216, 3.64, 1.15, 'reverse', 61, 36, 0.8],
+  ['海產快遞', '保麗龍箱貨車', '#5abfce', 191, 3.18, 1.51, 'splash', 72, 40, 2],
+  ['夜市霸王', '流動餐車', '#e96445', 187, 3.1, 1.63, 'siren', 74, 39, 6],
+  ['阿公的農用車', '老式曳引機', '#9bbe51', 171, 3.6, 1.77, 'harvest', 66, 42, 1],
+  ['最後一趟', '砂石重卡', '#b05f37', 173, 2.72, 2.3, 'heavy', 82, 44, 15],
+].map(([name, type, color, speed, turn, mass, skill, len, w, price], id) => ({
+  id,
+  name,
+  type,
+  color,
+  speed,
+  turn,
+  mass,
+  skill,
+  len,
+  w,
+  price,
+}));
+export const MAPS = [
+  ['百貨地下室', '升降柵欄', '#313d53', '#56d6c6', 'gate', 'pillar'],
+  ['夜市', '穿梭餐車', '#493449', '#ff9256', 'cart', 'stall'],
+  ['住宅巷弄', '路邊灑水', '#53646b', '#a7d878', 'wet', 'tree'],
+  ['貨櫃碼頭', '移動貨板', '#344955', '#ffbd53', 'cart', 'crate'],
+  ['五星飯店', '門僮柵欄', '#574c54', '#ffd887', 'gate', 'flower'],
+  ['泥濘工地', '減速泥坑', '#71554b', '#ffb352', 'mud', 'cone'],
+  ['冰雪山區', '冰面打滑', '#658498', '#afe8ff', 'ice', 'fir'],
+  ['購物中心頂樓', '失控購物車', '#424562', '#f594dc', 'cart', 'park'],
+].map(([name, hint, road, accent, hazard, prop], id) => ({
+  id,
+  name,
+  hint,
+  road,
+  accent,
+  hazard,
+  prop,
+  mission: id % 2 ? '救援推車' : '雙人機關',
+}));
+export const K = { L: 1, R: 2, GO: 4, BACK: 8, BRAKE: 16 };
+const PI = Math.PI;
+export const box = (x, y, w, h, kind) => ({ x, y, w, h, kind });
+const bay = (x, y, vertical = false) => ({
+  ...box(x, y, vertical ? 94 : 132, vertical ? 132 : 94, 'bay'),
+  a: vertical ? PI / 2 : 0,
+});
+export const BAYS = [
+  bay(560, 310),
+  bay(222, 121, true),
+  bay(900, 493, true),
+  bay(892, 121, true),
+  bay(222, 493, true),
+  bay(560, 112),
+  bay(560, 508),
+];
+export const SWITCH = { x: 365, y: 130 },
+  EXIT = { x: 714, y: 310 };
+const starts = [
+  [110, 310, 0],
+  [1010, 310, PI],
+  [560, 65, PI / 2],
+  [560, 555, -PI / 2],
+];
+export const spawns = (s) =>
+  s.mode === 2 ? [140, 265, 385, 495].map((y) => [115, y, 0]) : s.mode === 1 ? [[112, 310, 0]] : starts;
+export function barriers(s) {
+  const m = MAPS[s.map];
+  if (s.mode === 2)
+    return [
+      box(560, 111, 40, 222, 'wall'),
+      box(560, 509, 40, 222, 'wall'),
+      box(272, 220, 80, 48, m.prop),
+      box(315, 442, 94, 44, m.prop),
+    ];
+  if (s.mode === 1)
+    return [
+      box(296, 402, 75, 380, m.prop),
+      box(628, 209, 75, 374, m.prop),
+      box(919, 174, 266, 45, 'park'),
+      box(919, 454, 266, 45, 'park'),
+    ];
+  const two = (x, y, w, h, kind) => [box(x, y, w, h, kind), box(W - x, H - y, w, h, kind)];
+  const corners = (x, y, w, h, kind) => two(x, y, w, h, kind).concat(two(x, H - y, w, h, kind));
+  switch (s.map) {
+    case 0:
+      return corners(360, 160, 70, 92, 'pillar').concat(
+        two(86, 89, 99, 53, 'park'),
+        two(86, 520, 75, 48, 'park')
+      );
+    case 1:
+      return two(392, 167, 133, 57, 'stall').concat(
+        two(395, 462, 142, 54, 'stall'),
+        corners(82, 125, 82, 152, 'booth')
+      );
+    case 2:
+      return corners(354, 155, 52, 149, 'tree').concat(two(748, 48, 145, 42, 'park'));
+    case 3:
+      return two(379, 126, 160, 65, 'crate').concat(
+        two(443, 454, 90, 99, 'crate'),
+        two(84, 519, 86, 126, 'crate')
+      );
+    case 4:
+      return corners(355, 161, 108, 72, 'flower').concat(two(78, 138, 62, 161, 'hedge'));
+    case 5:
+      return two(373, 190, 124, 61, 'cone').concat(
+        two(381, 518, 101, 88, 'excavate'),
+        two(93, 483, 102, 83, 'excavate')
+      );
+    case 6:
+      return two(329, 176, 65, 107, 'fir').concat(two(402, 467, 140, 56, 'fir'), two(83, 115, 76, 128, 'fir'));
+    default:
+      return two(371, 135, 146, 47, 'park').concat(
+        two(389, 454, 150, 50, 'park'),
+        corners(73, 127, 42, 93, 'pillar')
+      );
+  }
+}
+export function hazards(s) {
+  const type = MAPS[s.map].hazard,
+    t = s.game?.time || 0;
+  if (s.mode === 2)
+    return !s.game?.opened && !s.game?.pressed && !(s.map % 2) ? [box(560, 310, 39, 180, 'gate')] : [];
+  if (s.mode === 1) return [];
+  if (type === 'gate')
+    return [-1, 1].map((d, i) =>
+      box(560 + d * 204, 310 + d * (48 + 45 * Math.sin(t * 1.3 + i * 2)), 22, 90, 'gate')
+    );
+  if (type === 'cart')
+    return [-1, 1].map((d) => box(560 + 160 * d, 310 + d * 103 * Math.sin(t * 1.25), 50, 35, 'cart'));
+  return [-1, 1].map((d) => box(560 + d * 206, 310, 144, 124, type));
+}
+export const solid = (b) => !['mud', 'wet', 'ice'].includes(b.kind);
+export const inside = (p, b, extra = 0) =>
+  Math.abs(p.x - b.x) < b.w / 2 + extra && Math.abs(p.y - b.y) < b.h / 2 + extra;
+export function seat(id, name, car, bot = false) {
+  return { id, name, car, bot, ready: bot, online: true, wins: 0, hits: 0, bill: 0 };
+}
+export function room(p, code = '') {
+  return { code, host: p.id, players: [p], mode: 0, rule: 0, map: 0, phase: 'lobby', game: null, round: 0 };
+}
+function spawn(s, p, i) {
+  const [x, y, a] = spawns(s)[i];
+  return {
+    id: p.id,
+    car: p.car,
+    x,
+    y,
+    a,
+    vx: 0,
+    vy: 0,
+    cool: 0,
+    power: 0,
+    slip: 0,
+    impact: 0,
+    hold: 0,
+    hit: 0,
+    wall: 0,
+    fee: 0,
+    score: 0,
+    stuck: 0,
+    reset: 0,
+  };
+}
+export function start(s) {
+  if (
+    s.players.length < 2 ||
+    s.players.length > 4 ||
+    s.players.some((p) => !p.online || (!p.ready && p.id !== s.host) || (s.mode && p.bot))
+  )
+    return false;
+  s.round++;
+  s.phase = 'race';
+  s.game = {
+    time: 0,
+    wait: 3,
+    turn: 0,
+    lap: 0,
+    stop: 0,
+    passed: 0,
+    limit: s.mode === 1 ? 65 : s.mode === 2 ? 180 : s.rule === 1 ? 120 : 0,
+    clouds: [],
+    results: [],
+    out: [],
+    seq: 0,
+    opened: false,
+    pressed: false,
+    crates: s.mode === 2 && s.map % 2 ? [{ x: 560, y: 311, vx: 0, vy: 0, r: 44 }] : [],
+  };
+  setup(s);
+  return true;
+}
+function setup(s) {
+  const g = s.game,
+    players = s.players.filter((p) => !g.out.includes(p.id));
+  if (s.mode === 1) {
+    g.cars = [spawn(s, s.players[g.turn], 0)];
+    g.targets = [bay(932, 310)];
+    g.passed = 0;
+    g.limit = g.time + 65;
+  } else {
+    g.cars = players.map((p, i) => spawn(s, p, i));
+    g.targets =
+      s.mode === 2
+        ? players.map((p, i) => ({ ...bay(929, [112, 245, 377, 510][i]), owner: p.id }))
+        : s.rule === 2
+          ? players.slice(1).map((_, i) => BAYS[[0, 5, 6, 1, 2, 3, 4][(g.lap * 3 + i) % 7]])
+          : [BAYS[0]];
+    g.targets = g.targets.map((b) => ({ ...b }));
+  }
+  g.since = g.time;
+  g.wait = g.lap || g.turn ? 2.4 : 3;
+  g.stop = 0;
+  g.message = '';
+  g.seq++;
+}
+export function home(s) {
+  s.game = null;
+  s.phase = 'lobby';
+  for (const p of s.players) p.ready = p.bot;
+}
+export function active(s, id) {
+  return s.phase === 'race' && s.game.cars.find((c) => c.id === id && !c.locked);
+}
+export const CHECKS = [
+  { x: 300, y: 117 },
+  { x: 623, y: 503 },
+];
+export function fits(c, b) {
+  const v = CARS[c.car],
+    cos = Math.abs(Math.cos(c.a)),
+    sin = Math.abs(Math.sin(c.a));
+  return (
+    Math.abs(c.x - b.x) + (v.len * cos + v.w * sin) / 2 <= b.w / 2 + 2 &&
+    Math.abs(c.y - b.y) + (v.w * cos + v.len * sin) / 2 <= b.h / 2 + 2 &&
+    Math.abs(Math.sin(c.a - b.a)) < 0.48 &&
+    Math.hypot(c.vx, c.vy) < 31
+  );
+}
+export function special(s, id) {
+  const g = s.game,
+    c = active(s, id);
+  if (!c || c.cool > 0 || g.stop || g.wait) return;
+  const k = CARS[c.car].skill;
+  c.cool = SKILLS[k][2];
+  c.power = {
+    dash: 0.44,
+    surge: 2,
+    shield: 3,
+    shove: 0.4,
+    pivot: 1.8,
+    brake: 0.42,
+    turbo: 3,
+    smoke: 1.1,
+    glue: 4,
+    siren: 0.7,
+    camp: 2,
+    ram: 0.85,
+    reverse: 0.44,
+    splash: 0.6,
+    harvest: 2,
+    heavy: 3,
+  }[k];
+  if (['dash', 'surge', 'ram', 'reverse'].includes(k)) {
+    const speed = k === 'reverse' ? -285 : k === 'ram' ? 310 : 385;
+    c.vx = Math.cos(c.a) * speed;
+    c.vy = Math.sin(c.a) * speed;
+  } else if (k === 'camp') {
+    c.vx = c.vy = 0;
+  } else if (k === 'brake') {
+    c.vx = c.vy = 0;
+    c.a = (Math.round(c.a / (PI / 2)) * PI) / 2;
+  } else if (['smoke', 'splash', 'harvest'].includes(k)) {
+    for (const side of k === 'harvest' ? [-39, 39] : [0])
+      g.clouds.push({
+        id,
+        x: c.x - Math.cos(c.a) * 41 + Math.sin(c.a) * side,
+        y: c.y - Math.sin(c.a) * 41 - Math.cos(c.a) * side,
+        life: k === 'splash' ? 4 : 3,
+        kind: k,
+      });
+  } else if (k === 'shove' || k === 'siren') {
+    for (const other of g.cars)
+      if (other !== c && !other.locked && dist(other, c) < 160 && s.mode === 0) {
+        if (k === 'shove') {
+          const f = 238 / (dist(other, c) || 1);
+          other.vx += (other.x - c.x) * f;
+          other.vy += (other.y - c.y) * f;
+        } else {
+          other.vx *= 0.3;
+          other.vy *= 0.3;
+          other.slip = 1.1;
+        }
+      }
+  }
+}
+export function resetCar(s, id) {
+  const g = s.game,
+    c = active(s, id);
+  if (!c || c.reset > 0 || g.stop || g.wait) return;
+  const i = g.cars.indexOf(c),
+    all = spawns(s);
+  const ordered = all.slice(i).concat(all.slice(0, i));
+  const [x, y, a] = ordered.find(([x, y]) => g.cars.every((o) => o === c || dist({ x, y }, o) > 93)) || all[i];
+  Object.assign(c, { x, y, a, vx: 0, vy: 0, hold: 0, reset: 4, slip: 0 });
+  if (s.mode === 1) {
+    g.passed = 0;
+    c.wall++;
+  }
+}
+function bill(c) {
+  if (c.impact > 0) return;
+  c.impact = 0.65;
+  c.fee += Math.round(CARS[c.car].price * 30 + 30);
+}
+function wallImpact(c) {
+  if (!c.impact) c.wall++;
+  bill(c);
+}
+// Three overlapping discs approximate a rounded car body. Resolve penetration on the closest face.
+function points(c) {
+  const v = CARS[c.car],
+    d = (v.len - v.w) / 2,
+    dx = Math.cos(c.a) * d,
+    dy = Math.sin(c.a) * d;
+  return [-1, 0, 1].map((n) => ({ x: c.x + n * dx, y: c.y + n * dy, r: v.w / 2 }));
+}
+function touchBox(c, p, b) {
+  const dx = p.x - b.x,
+    dy = p.y - b.y;
+  const x = dx - clamp(dx, -b.w / 2, b.w / 2),
+    y = dy - clamp(dy, -b.h / 2, b.h / 2);
+  let d = Math.hypot(x, y);
+  if (d >= p.r) return;
+  let nx = x / (d || 1),
+    ny = y / (d || 1);
+  if (d === 0) {
+    if (b.w / 2 - Math.abs(dx) < b.h / 2 - Math.abs(dy)) {
+      nx = Math.sign(dx) || 1;
+      d = Math.abs(dx) - b.w / 2;
+    } else {
+      ny = Math.sign(dy) || 1;
+      d = Math.abs(dy) - b.h / 2;
+    }
+  }
+  c.x += nx * (p.r - d);
+  c.y += ny * (p.r - d);
+  const speed = c.vx * nx + c.vy * ny;
+  if (speed < 0) {
+    c.vx -= nx * speed * 1.22;
+    c.vy -= ny * speed * 1.22;
+    if (speed < -50 && c.car != null) wallImpact(c);
+  }
+}
+const edges = [
+  box(0, 310, 50, H, 'wall'),
+  box(W, 310, 50, H, 'wall'),
+  box(560, 0, W, 50, 'wall'),
+  box(560, H, W, 50, 'wall'),
+];
+function walls(c, obstacles) {
+  for (const b of obstacles) {
+    if (!inside(c, b, 55)) continue;
+    const list = c.r ? [c] : points(c);
+    for (const p of list)
+      if (inside(p, b, p.r)) {
+        touchBox(c, p, b);
+        break;
+      }
+  }
+}
+function mass(c) {
+  if (c.r) return 1.05;
+  const v = CARS[c.car],
+    multipliers = { shield: 6, camp: 4, ram: 2.7, heavy: 2 };
+  return v.mass * ((c.power && multipliers[v.skill]) || 1);
+}
+function crash(a, b) {
+  if (dist(a, b) > 94) return;
+  let hit = null;
+  for (const p of points(a))
+    for (const q of b.r ? [b] : points(b)) {
+      const gap = dist(p, q),
+        deep = p.r + q.r - gap;
+      if (deep > 0 && (!hit || deep > hit.deep))
+        hit = { deep, nx: gap ? (p.x - q.x) / gap : 1, ny: gap ? (p.y - q.y) / gap : 0 };
+    }
+  if (!hit) return;
+  const { deep, nx, ny } = hit,
+    ratio = mass(b) / (mass(a) + mass(b));
+  a.x += nx * deep * ratio;
+  a.y += ny * deep * ratio;
+  b.x -= nx * deep * (1 - ratio);
+  b.y -= ny * deep * (1 - ratio);
+  const av = a.vx * nx + a.vy * ny,
+    bv = b.vx * nx + b.vy * ny;
+  const impulse = Math.max(0, bv - av) * (b.r ? 1.04 : 1.57);
+  a.vx += nx * impulse * ratio;
+  a.vy += ny * impulse * ratio;
+  b.vx -= nx * impulse * (1 - ratio);
+  b.vy -= ny * impulse * (1 - ratio);
+  if (!b.r && impulse > 91) {
+    const hitter = -av > bv ? a : b;
+    if (!hitter.impact) hitter.hit++;
+    bill(a);
+    bill(b);
+    a.slip = b.slip = 0.28;
+  }
+}
+export function drive(c, keys, dt, hazards = [], clouds = []) {
+  const v = CARS[c.car],
+    k = v.skill;
+  for (const f of ['power', 'cool', 'impact', 'slip', 'reset']) c[f] = Math.max(0, c[f] - dt);
+  const turf = hazards.find((b) => inside(c, b))?.kind;
+  const grip = c.power && ['glue', 'surge', 'harvest'].includes(k),
+    smoked = clouds.some((b) => b.id !== c.id && dist(b, c) < 69);
+  const ice = !grip && (c.slip || smoked || ['wet', 'ice'].includes(turf));
+  const brake = keys & K.BRAKE,
+    thrust = Number(!!(keys & K.GO)) - Number(!!(keys & K.BACK));
+  const turn = Number(!!(keys & K.R)) - Number(!!(keys & K.L));
+  let fwd = Math.cos(c.a) * c.vx + Math.sin(c.a) * c.vy;
+  const pivot = c.power && k === 'pivot';
+  c.a = angle(
+    c.a +
+      turn *
+        v.turn *
+        dt *
+        (pivot ? 1.85 : clamp(0.29 + Math.abs(fwd) / 95, 0.29, 1)) *
+        (fwd < -8 ? -1 : 1) *
+        (brake ? 1.28 : 1)
+  );
+  const cos = Math.cos(c.a),
+    sin = Math.sin(c.a);
+  fwd = cos * c.vx + sin * c.vy;
+  let side = (-sin * c.vx + cos * c.vy) * Math.exp(-dt * (grip ? 17 : ice ? 1.7 : brake ? 3 : 11));
+  const max =
+    v.speed *
+    (c.power && k === 'turbo' ? 1.42 : c.power && k === 'heavy' ? 1.32 : 1) *
+    (smoked ? 0.53 : turf === 'mud' && !grip ? 0.55 : 1);
+  if (thrust && !brake) {
+    fwd += thrust * dt * (fwd * thrust < 0 ? 434 : max * 1.7);
+    const clipped = clamp(fwd, -max * 0.64, max);
+    fwd = clipped + (fwd - clipped) * Math.exp(-dt * 4);
+  } else fwd *= Math.exp(-dt * (brake ? 10 : ice ? 1.25 : 3.1));
+  if (brake) side *= Math.exp(-dt * 4);
+  c.vx = cos * fwd - sin * side;
+  c.vy = sin * fwd + cos * side;
+  c.x += c.vx * dt;
+  c.y += c.vy * dt;
+}
+
+function tally(s, c) {
+  const p = s.players.find((p) => p.id === c.id);
+  p.hits += c.hit;
+  p.bill += c.fee;
+  const record = s.game.results.find((r) => r.id === c.id);
+  if (record) {
+    record.hit += c.hit;
+    record.fee += c.fee;
+    record.score = c.score;
+  } else s.game.results.push({ id: c.id, hit: c.hit, fee: c.fee, wall: c.wall, score: c.score });
+}
+function finish(s, winners, text) {
+  const g = s.game;
+  g.winners = winners;
+  g.message = text;
+  s.phase = 'end';
+  for (const id of winners) s.players.find((p) => p.id === id).wins++;
+}
+function best(s, why) {
+  const g = s.game,
+    max = Math.max(...g.results.map((c) => c.score));
+  const ids = g.results.filter((c) => c.score === max && max > 0).map((c) => c.id);
+  finish(s, ids, ids.length > 1 ? '平手！' : ids.length ? why : '本局無人停妥');
+}
+function advance(s) {
+  const g = s.game;
+  if (s.mode === 1) {
+    if (++g.turn < s.players.length) setup(s);
+    else best(s, '技術王出爐！');
+  } else if (s.mode === 2) {
+    g.cars.forEach((c) => {
+      c.score = Number(c.locked) || 0;
+      tally(s, c);
+    });
+    const ok = g.cars.every((c) => c.locked);
+    finish(s, ok ? s.players.map((p) => p.id) : [], ok ? '全員到位！' : '時間到，再合作一次吧');
+  } else if (s.rule === 2) {
+    const loser = g.cars.find((c) => !c.locked);
+    g.out.push(loser.id);
+    for (const c of g.cars) {
+      c.score = g.lap + Number(!!c.locked);
+      tally(s, c);
+    }
+    if (g.out.length === s.players.length - 1) finish(s, [g.cars.find((c) => c.locked).id], '最後的車位！');
+    else {
+      g.lap++;
+      setup(s);
+    }
+  } else {
+    if ((!s.rule && g.cars.some((c) => c.score >= 3)) || (s.rule === 1 && g.time >= g.limit)) {
+      g.cars.forEach((c) => tally(s, c));
+      best(s, s.rule ? '時間到！' : '先搶三分！');
+      return;
+    }
+    g.since = g.time;
+    g.lap++;
+    g.targets = [BAYS[[0, 2, 3, 4, 1, 5, 6][(g.lap + 2 * (s.map % 3)) % 7]]];
+    for (const c of g.cars) {
+      c.hold = 0;
+      c.vx = c.vy = 0;
+    }
+    g.message = '';
+    g.seq++;
+  }
+}
+function notice(g, text) {
+  g.message = text;
+  g.stop = 1.15;
+}
+function checkParking(s, dt) {
+  const g = s.game;
+  if (s.mode === 1) {
+    const c = g.cars[0],
+      b = g.targets[0];
+    if (g.passed < 2 && dist(c, CHECKS[g.passed]) < 92) g.passed++;
+    c.hold = g.passed === 2 && fits(c, b) ? c.hold + dt : 0;
+    if (c.hold >= 1.5 || g.time >= g.limit) {
+      c.score =
+        c.hold >= 1.5
+          ? Math.max(
+              5,
+              Math.round(
+                72 + (g.limit - g.time) * 0.43 - dist(c, b) * 0.65 - c.wall * 6 - Math.abs(Math.sin(c.a)) * 22
+              )
+            )
+          : 0;
+      tally(s, c);
+      notice(g, c.score ? '停妥  ' + c.score + ' 分' : '挑戰時間到');
+    }
+    return;
+  }
+  if (s.mode === 2) {
+    if (s.map % 2) g.opened ||= dist(g.crates[0], { x: 560, y: 310 }) > 109;
+    else {
+      g.pressed = g.cars.some((c) => dist(c, SWITCH) < 56);
+      if (g.pressed && g.cars.some((c) => c.x > 645)) g.opened = true;
+    }
+    if (g.time >= g.limit) {
+      notice(g, '時間到');
+      return;
+    }
+  } else if (s.rule === 1 && g.time >= g.limit) {
+    notice(g, '時間到');
+    return;
+  }
+  for (const c of g.cars) {
+    if (c.locked) continue;
+    const i = g.targets.findIndex((b) => (!b.owner || b.owner === c.id) && fits(c, b));
+    if (i < 0 || (s.mode === 2 && !g.opened)) {
+      c.hold = 0;
+      continue;
+    }
+    c.hold += dt;
+    if (c.hold < 1.5) continue;
+    const name = s.players.find((p) => p.id === c.id).name;
+    if (s.mode === 2 || s.rule === 2) {
+      c.locked = true;
+      c.vx = c.vy = 0;
+      g.targets[i].owner = c.id;
+      const need = s.mode === 2 ? g.cars.length : g.cars.length - 1;
+      if (g.cars.filter((c) => c.locked).length === need) {
+        notice(g, s.mode === 2 ? '合作成功' : '本輪結束');
+        break;
+      }
+    } else {
+      c.score++;
+      notice(g, name + '  ＋1');
+      break;
+    }
+  }
+}
+// Steering uses visible waypoints at inflated corners. Cars still obey contact and traction.
+const nav = new WeakMap();
+function nextPoint(from, to, blocks) {
+  const clear = (a, b) => {
+    const count = Math.ceil(dist(a, b) / 22);
+    for (let n = 1; n < count; n++) {
+      const p = { x: a.x + ((b.x - a.x) * n) / count, y: a.y + ((b.y - a.y) * n) / count };
+      if (blocks.some((r) => inside(p, r, 31))) return false;
+    }
+    return true;
+  };
+  if (clear(from, to)) return to;
+  const nodes = [from, to];
+  for (const r of blocks)
+    for (const x of [-1, 1])
+      for (const y of [-1, 1]) {
+        const p = { x: r.x + x * (r.w / 2 + 48), y: r.y + y * (r.h / 2 + 48) };
+        if (p.x > 50 && p.x < W - 50 && p.y > 50 && p.y < H - 50) nodes.push(p);
+      }
+  const costs = nodes.map(() => Infinity),
+    prev = [],
+    seen = new Set();
+  costs[0] = 0;
+  for (;;) {
+    let i = -1;
+    for (let j = 0; j < nodes.length; j++) if (!seen.has(j) && costs[j] < (i < 0 ? Infinity : costs[i])) i = j;
+    if (i < 0 || i === 1) break;
+    seen.add(i);
+    for (let j = 1; j < nodes.length; j++) {
+      const v = costs[i] + dist(nodes[i], nodes[j]);
+      if (v < costs[j] && clear(nodes[i], nodes[j])) {
+        costs[j] = v;
+        prev[j] = i;
+      }
+    }
+  }
+  let j = 1;
+  while (prev[j]) j = prev[j];
+  return nodes[j];
+}
+function bot(s, c, dt, blocks) {
+  const g = s.game,
+    v = CARS[c.car],
+    available = g.targets.filter((b) => !b.owner);
+  const b = available.sort((a, b) => dist(c, a) - dist(c, b))[0];
+  if (!b) return;
+  let mem = nav.get(c);
+  if (!mem || mem.b !== b || mem.at < g.time) {
+    mem = { b, point: nextPoint(c, b, blocks), at: g.time + 0.36 };
+    nav.set(c, mem);
+  }
+  const d = dist(c, b),
+    p = mem.point;
+  // Take turns backing out of jams after several seconds of contesting the same spot.
+  const rivals = g.cars.filter((a) => !a.locked && s.players.find((q) => q.id === a.id).bot);
+  const elapsed = g.time - g.since;
+  if (elapsed < 0.65 + (c.car % 3) * 0.15) return;
+  if (
+    elapsed > 5 &&
+    rivals.length > 1 &&
+    d < 116 &&
+    rivals[(Math.floor((elapsed - 5) / 5) + g.lap) % rivals.length] !== c
+  ) {
+    const dx = c.x - b.x,
+      dy = c.y - b.y;
+    const f = 85 / (d || 1);
+    c.vx = dx * f;
+    c.vy = dy * f;
+    c.x += c.vx * dt;
+    c.y += c.vy * dt;
+    c.impact = Math.max(0, c.impact - dt);
+    return;
+  }
+  let desired = Math.atan2(p.y - c.y, p.x - c.x),
+    speed = Math.min(v.speed * 0.73, d * 2.1);
+  if (d < 18) {
+    desired = b.a;
+    speed = 0;
+  }
+  if (Math.abs(angle(desired - c.a)) > PI / 2) {
+    desired += PI;
+    speed *= -0.84;
+  }
+  const diff = angle(desired - c.a);
+  c.a += clamp(diff, -v.turn * dt, v.turn * dt);
+  if (Math.abs(diff) > 0.55) speed *= 0.24;
+  const f = Math.min(1, dt * (d < 50 ? 7 : 4.1));
+  c.vx += (Math.cos(c.a) * speed - c.vx) * f;
+  c.vy += (Math.sin(c.a) * speed - c.vy) * f;
+  for (const k of ['impact', 'slip', 'power', 'cool', 'reset']) c[k] = Math.max(0, c[k] - dt);
+  c.x += c.vx * dt;
+  c.y += c.vy * dt;
+  if (d > 43 && Math.hypot(c.vx, c.vy) < 26) c.stuck += dt;
+  else c.stuck = 0;
+  if (c.stuck > 2.8) {
+    resetCar(s, c.id);
+    c.stuck = 0;
+  }
+}
+export function step(s, keys = {}, dt = STEP) {
+  if (s.phase !== 'race') return;
+  const g = s.game;
+  if (g.stop) {
+    g.stop = Math.max(0, g.stop - dt);
+    if (!g.stop) advance(s);
+    return;
+  }
+  if (g.wait) {
+    g.wait = Math.max(0, g.wait - dt);
+    return;
+  }
+  g.time += dt;
+  for (const cloud of g.clouds) cloud.life -= dt;
+  g.clouds = g.clouds.filter((b) => b.life > 0);
+  const blocks = barriers(s),
+    terrain = hazards(s),
+    obstacles = edges.concat(blocks, terrain.filter(solid));
+  const moving = g.cars.filter((c) => !c.locked);
+  for (const c of moving) {
+    const p = s.players.find((o) => o.id === c.id);
+    if (p.bot) bot(s, c, dt, blocks);
+    else drive(c, keys[c.id] || 0, dt, terrain, s.mode === 2 ? [] : g.clouds);
+    walls(c, obstacles);
+  }
+  for (const b of g.crates) {
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+    b.vx *= 0.94;
+    b.vy *= 0.94;
+    walls(b, obstacles);
+  }
+  for (let i = 0; i < moving.length; i++) {
+    const c = moving[i];
+    for (let j = i + 1; j < moving.length; j++) crash(c, moving[j]);
+    for (const b of g.crates) crash(c, b);
+  }
+  for (const c of moving) walls(c, obstacles);
+  for (const b of g.crates) walls(b, obstacles);
+  checkParking(s, dt);
+}

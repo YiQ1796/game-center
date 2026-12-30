@@ -20,6 +20,7 @@ const expected = new Map([
   ['stack-battle', 'https://yiq1796.github.io/game-center/stack-battle/'],
   ['orchard-survival', 'https://yiq1796.github.io/game-center/orchard-survival/'],
   ['knowledge-arena', 'https://yiq1796.github.io/game-center/knowledge-arena/?v=140'],
+  ['parking-party', 'https://yiq1796.github.io/game-center/parking-party/?v=010'],
   ['banana-color', 'https://yiq1796.github.io/game-center/banana-color/?v=106'],
 ]);
 assert.equal(games.length, expected.size, 'Expected one card per game');
@@ -61,6 +62,12 @@ for (const game of games) {
     assert.match(read('knowledge-arena/index.html'), /KA-140/);
     assert.equal(JSON.parse(read('knowledge-arena/build-info.json')).build,'KA-140');
     for(const file of ['app.mjs','audio-director.mjs','audio/cue-timing.mjs','mobile-viewport.mjs','series-stats.mjs','question-corrections-110.mjs','result-summary.mjs','core.mjs','reactions.mjs','avatar-motion.mjs','reaction-art.mjs','taunt-effects.mjs','taunt-props.mjs','victory-effects.mjs','arena-questions-140.mjs','arena-questions-120.mjs','arena-question-data-120.mjs','arena-questions-110.mjs','arena-question-data-110.mjs','question-families.mjs','arena-questions-090.mjs','arena-question-data-090.mjs','skins.mjs','questions.mjs','question-bank.mjs','question-data.mjs','expanded-questions.mjs','expanded-question-data.mjs','peer-room.mjs','relay-transport.mjs']) execFileSync(process.execPath,['--check',resolve(root,'knowledge-arena',file)]);
+  } else if (game.id === 'parking-party') {
+    assert.equal(game.status, 'beta');
+    assert.equal(game.image, 'assets/parking-party-sanmao-cover-v1.webp');
+    assert.ok(existsSync(resolve(root,game.image)));
+    assert.match(read('parking-party/index.html'), /PP-0\.1\.0/);
+    execFileSync(process.execPath, ['--test',resolve(root,'parking-party/core.test.mjs')], {cwd:root,stdio:'inherit'});
   } else if (game.id === 'banana-color') {
     assert.equal(game.status, 'beta');
     assert.equal(game.image, 'banana-color/art/v104/cover.webp');
@@ -106,7 +113,7 @@ for (const game of games) {
 }
 assert.match(html, /猴三毛遊戲中心/);
 assert.match(html, /https:\/\/yiq1796\.github\.io\/game-center\//);
-assert.match(html, /V0\.19\.6/);
+assert.match(html, /V0\.20\.0/);
 assert.ok(!games.some(game => game.id === 'mystery-duo'), 'Retired game must not be listed');
 assert.ok(!html.includes('午夜奇物館'), 'Retired game must not be advertised');
 assert.match(read('mystery-duo/index.html'), /http-equiv="refresh" content="0;url=\.\.\/#games"/);

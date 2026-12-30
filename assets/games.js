@@ -91,6 +91,16 @@ window.SANMAO_GAMES = Object.freeze([
     imageAlt: '手繪水彩猴三毛穿著果園牌手背心，開心打出彩色卡牌',
     status: 'beta',
     url: 'https://yiq1796.github.io/game-center/banana-color/?v=106'
+  }),
+  Object.freeze({
+    id: 'parking-party',
+    name: '這格我的！',
+    category: '停車派對・單人練習與 2～4 人連線',
+    summary: '超跑衝第一，破卡車來卡位！開房搶車位、比停車技術，或跟好友合作闖關。',
+    image: 'assets/parking-party-sanmao-cover-v1.webp',
+    imageAlt: '猴三毛開著紅色跑車，和老貨車一起搶車位',
+    status: 'beta',
+    url: 'https://yiq1796.github.io/game-center/parking-party/?v=010'
   })
 ]);
 
