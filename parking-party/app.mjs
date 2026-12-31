@@ -1,7 +1,20 @@
 import {
+  RACE,
+  LAP_CHOICES,
+  FINISH_WINDOW,
+  CIRCUITS,
+  TRACK_W,
+  TRACK_H,
+  standings,
+  positionOf,
+  formatTime,
+} from './circuit.mjs?v=013';
+import {
   CARS,
   COLORS,
   SKILLS,
+  skillFor,
+  allowsBots,
   MAPS,
   MODES,
   RULES,
@@ -19,8 +32,8 @@ import {
   dist,
   canStart,
   nextMap,
-} from './core.mjs?v=012';
-import { bindWheel, camera, waypoint } from './mobile.mjs?v=012';
+} from './core.mjs?v=013';
+import { bindWheel, camera, raceCamera, waypoint } from './mobile.mjs?v=013';
 import {
   backdrop,
   showroom,
@@ -30,8 +43,10 @@ import {
   announcement,
   radar,
   drawMarker,
-} from './art.mjs?v=012';
-import { Session } from './session.mjs?v=012';
+  coursePreview,
+  instruments,
+} from './art.mjs?v=013';
+import { Session } from './session.mjs?v=013';
 
 const $ = (id) => document.getElementById(id),
   qa = (q) => [...document.querySelectorAll(q)];
@@ -139,6 +154,50 @@ function beep(freq, duration = 0.17, type = 'sine', end = freq, amp = 0.17) {
   osc.start();
   osc.stop(t + duration + 0.01);
 }
+// One quiet engine per local driver. Smooth speed changes between network
+// snapshots and release the oscillator when the page or the race loses focus.
+let engine;
+function hushEngine() {
+  if (!engine) return;
+  const t = sound.currentTime;
+  engine.level.gain.setTargetAtTime(0, t, 0.016);
+  engine.motor.stop(t + 0.09);
+  engine = null;
+}
+function engineSound(driver) {
+  if (
+    !driver ||
+    silent ||
+    !volume ||
+    sound?.state !== 'running' ||
+    activeDialog ||
+    document.hidden ||
+    !document.hasFocus()
+  )
+    return hushEngine();
+  const speed = Math.hypot(driver.vx, driver.vy);
+  if (speed < 10) return hushEngine();
+  const t = sound.currentTime;
+  if (!engine) {
+    const motor = sound.createOscillator(),
+      level = sound.createGain(),
+      filter = sound.createBiquadFilter();
+    level.gain.value = 0;
+    filter.type = 'lowpass';
+    filter.Q.value = 0.45;
+    motor.type = 'sawtooth';
+    motor.connect(filter).connect(level).connect(sound.destination);
+    motor.start();
+    engine = { motor, level, filter, next: 0 };
+  }
+  if (t < engine.next) return;
+  engine.next = t + 0.05;
+  const rpm = 43 + speed * 0.37 - (speed > 143 ? 20 : 0) - (speed > 253 ? 27 : 0);
+  const pitch = rpm / Math.sqrt(CARS[driver.car].mass);
+  engine.motor.frequency.setTargetAtTime(pitch, t, 0.07);
+  engine.filter.frequency.setTargetAtTime(pitch * 2.2, t, 0.08);
+  engine.level.gain.setTargetAtTime(volume * Math.min(0.073, speed / 4800), t, 0.06);
+}
 function speak(id, words) {
   const p = session.s?.players.find((p) => p.id === id);
   if (!p) return;
@@ -174,6 +233,11 @@ function show(page) {
   positions.clear();
   if (page === 'race') {
     lastRadar = -Infinity;
+    raceCenter = null;
+    const racing = session.s.mode === RACE;
+    $('race').classList.toggle('circuit', racing);
+    $('track').setAttribute('aria-label', racing ? '俯視競速賽道' : '俯視停車場');
+    if (overview) toggleView();
     measureTrack();
   }
   lastSound = '';
@@ -189,7 +253,7 @@ function exitScreen() {
   talk.clear();
   show('entry');
   invitation = '';
-  history.replaceState(null, '', location.pathname + '?v=012');
+  history.replaceState(null, '', location.pathname + '?v=013');
 }
 function hide() {
   activeDialog = '';
@@ -226,9 +290,10 @@ function showJoin(v = invitation) {
   $('roomInput').focus();
 }
 function showGarage() {
+  const mode = session.s?.mode;
   modal(
     'cars',
-    '車庫 · 16 款',
+    mode === RACE ? '競速車庫 · 16 款' : '車庫 · 16 款',
     '<p>全部車款自由選，好友可選同一款。</p><div class="tiles">' +
       CARS.map(
         (v) =>
@@ -237,14 +302,16 @@ function showGarage() {
           '" class="' +
           (v.id === myCar ? 'selected' : '') +
           '" title="' +
-          SKILLS[v.skill][1] +
+          skillFor(mode, v.id)[1] +
           '"><canvas></canvas><span class="label">' +
           v.name +
           '</span><small>' +
-          SKILLS[v.skill][0] +
+          skillFor(mode, v.id)[0] +
           ' · ' +
-          SKILLS[v.skill][2] +
-          ' 秒</small></button>'
+          skillFor(mode, v.id)[2] +
+          ' 秒</small>' +
+          (mode === RACE ? '<small class=skillDetail>' + skillFor(mode, v.id)[1] + '</small>' : '') +
+          '</button>'
       ).join('') +
       '</div>',
     true
@@ -256,13 +323,14 @@ function mapThumb(el, s) {
   el.height = 310;
   const ctx = el.getContext('2d');
   ctx.scale(0.5, 0.5);
-  scenery(ctx, s);
+  if (s.mode === RACE) coursePreview(ctx, s);
+  else scenery(ctx, s);
 }
 function maps() {
   const s = session.s;
   modal(
     'maps',
-    '選擇場地',
+    s.mode === RACE ? '選擇賽道' : '選擇場地',
     '<div class="tiles">' +
       MAPS.map(
         (m) =>
@@ -271,9 +339,15 @@ function maps() {
           '" data-do="pickMap" data-v="' +
           m.id +
           '"><canvas></canvas>' +
-          m.name +
+          (s.mode === RACE ? CIRCUITS[m.id][0] : m.name) +
           '<small>' +
-          (s.mode === 2 ? m.mission : s.mode === 1 ? '停車挑戰' : m.hint) +
+          (s.mode === RACE
+            ? CIRCUITS[m.id][1]
+            : s.mode === 2
+              ? m.mission
+              : s.mode === 1
+                ? '停車挑戰'
+                : m.hint) +
           '</small></button>'
       ).join('') +
       '</div><button class="plain" data-do="randomMap">隨機選一張</button>',
@@ -288,7 +362,7 @@ function pills(list, kind, sel, own) {
         '<button data-do="' +
         kind +
         '" data-v="' +
-        i +
+        (kind === 'laps' ? LAP_CHOICES[i] : i) +
         '" class="' +
         (i === sel ? 'selected' : '') +
         '" ' +
@@ -301,6 +375,8 @@ function pills(list, kind, sel, own) {
 }
 function instructions(s) {
   const m = MAPS[s.map];
+  if (s.mode === RACE)
+    return '沿箭頭跑滿 ' + s.laps + ' 圈，先衝線獲勝。首車完賽後還有 ' + FINISH_WINDOW + ' 秒。';
   if (s.mode === 1)
     return `每人 ${TURN_SECONDS} 秒。通過 1、2 號點，再依序停 ${STOPS} 格。停得快又準有加分，撞牆會扣分。`;
   if (s.mode === 2)
@@ -328,7 +404,7 @@ function lobby(s) {
   qa('[data-do=invite]')[0].hidden = session.local;
   $('count').textContent = '車手  ' + s.players.length + ' / 4';
   const plus = qa('[data-do=bot]')[0];
-  plus.hidden = !own || !!s.mode;
+  plus.hidden = !own || !allowsBots(s.mode);
   plus.disabled = s.players.length === 4;
   $('slots').innerHTML = Array.from({ length: 4 }, (_, i) => {
     const p = s.players[i];
@@ -361,19 +437,34 @@ function lobby(s) {
   qa('.seat canvas').forEach((el, i) => preview(el, s.players[i].car, -1.1));
   $('who').textContent = own ? '房主可調整' : '由房主設定';
   $('modeBtns').innerHTML = pills(MODES, 'mode', s.mode, own);
-  $('subBtns').innerHTML = pills(RULES, 'rule', s.rule, own);
-  $('subBtns').hidden = !!s.mode;
+  const racing = s.mode === RACE;
+  $('lobby').classList.toggle('circuit', racing);
+  $('subBtns').innerHTML = racing
+    ? pills(
+        LAP_CHOICES.map((n) => n + ' 圈'),
+        'laps',
+        LAP_CHOICES.indexOf(s.laps),
+        own
+      )
+    : pills(RULES, 'rule', s.rule, own);
+  $('subBtns').hidden = !racing && !!s.mode;
   $('mapBtn').disabled = !own;
   $('mapText').innerHTML =
-    MAPS[s.map].name + '<small>' + (own ? '點選換圖 · 每局隨機' : MAPS[s.map].hint) + '</small>';
+    (racing ? CIRCUITS[s.map][0] : MAPS[s.map].name) +
+    '<small>' +
+    (own ? '點選換圖 · 每局隨機' : racing ? CIRCUITS[s.map][1] : MAPS[s.map].hint) +
+    '</small>';
   $('explain').textContent = instructions(s);
+  const skill = skillFor(s.mode, session.me.car);
+  $('raceAbility').hidden = !racing;
+  $('raceAbility').textContent = skill[0] + ' · 冷卻 ' + skill[2] + ' 秒　' + skill[1];
   mapThumb($('mini'), s);
   const ready = canStart(s);
   $('launch').textContent = own
     ? ready
       ? '開始遊戲'
       : s.players.length < 2
-        ? s.mode
+        ? !allowsBots(s.mode)
           ? '等待好友加入'
           : '等好友或加入電腦'
         : '等待車手準備'
@@ -384,10 +475,11 @@ function lobby(s) {
 }
 function results(s) {
   const g = s.game;
+  $('end').classList.toggle('circuit', s.mode === RACE);
   $('round').textContent = '第 ' + s.round + ' 局';
   $('resultMode').textContent = [
-    s.mode ? MODES[s.mode] : RULES[s.rule],
-    MAPS[s.map].name,
+    s.mode === RACE ? '競速賽 ' + g.laps + ' 圈' : s.mode ? MODES[s.mode] : RULES[s.rule],
+    s.mode === RACE ? CIRCUITS[s.map][0] : MAPS[s.map].name,
     '下一局隨機換圖',
   ].join(' · ');
   const champs = s.players.filter((p) => g.winners.includes(p.id)).map((p) => p.name);
@@ -397,22 +489,38 @@ function results(s) {
       : champs.length
         ? champs.join('、') + (champs.length > 1 ? ' 平手！' : ' 奪冠！')
         : g.message;
-  const list = [...s.players].sort(
-    (a, b) => Number(g.winners.includes(b.id)) - Number(g.winners.includes(a.id))
-  );
+  const order = s.mode === RACE ? standings(g) : null;
+  const list = order
+    ? order.map((a) => s.players.find((p) => p.id === a.id))
+    : [...s.players].sort((a, b) => Number(g.winners.includes(b.id)) - Number(g.winners.includes(a.id)));
   $('records').innerHTML = list
-    .map((p) => {
+    .map((p, index) => {
+      const car = order?.[index];
       const r = g.results.find((a) => a.id === p.id),
-        score =
-          s.mode === 2
+        score = car
+          ? car.locked
+            ? formatTime(car.finished)
+            : '未完賽'
+          : s.mode === 2
             ? `${r.score} / ${STOPS} 格`
             : s.mode === 0 && s.rule === 2
               ? '停妥 ' + r.score + ' 格'
               : r.score + ' 分';
       return (
         '<div class="record"><canvas></canvas><div><strong>' +
+        (car ? '第 ' + positionOf(order, car) + ' 名　' : '') +
         esc(p.name) +
-        '</strong><small>本局撞人 ' +
+        '</strong>' +
+        (car
+          ? '<small>' +
+            (car.bestLap ? '最佳單圈 ' + formatTime(car.bestLap) : '尚未完成一圈') +
+            ' · ' +
+            car.score +
+            '/' +
+            g.laps +
+            ' 圈</small>'
+          : '') +
+        '<small>本局撞人 ' +
         r.hit +
         ' 次 · 維修 ' +
         money(r.fee) +
@@ -492,11 +600,11 @@ function openAudio() {
   };
 }
 function help() {
-  const skill = SKILLS[CARS[myCar].skill];
+  const skill = skillFor(session.s?.mode, myCar);
   modal(
     'help',
     '開車小抄',
-    '<p><b>怎麼停車？</b><br>整台車進入亮起的格子，對齊長邊，車頭朝哪邊都行。按住手煞車停穩 1.5 秒。</p><p><b>電腦</b><br>方向鍵或 WASD 駕駛。往後按住會倒車。空白鍵手煞車，E 放技能，H 按喇叭，R 重置。</p><p><b>手機</b><br>左手轉動方向盤外圈，或在盤心左右滑動。轉得越多彎度越大，放開回正。右手踩油門，長按煞車可倒車。</p><p><b>跟車視角</b><br>沿著畫面邊緣的黃色指標找目標。點小地圖或「全場」看整座停車場，點「跟車」回到車旁。</p><p><b>' +
+    '<p><b>競速賽</b><br>跟著路面箭頭跑完指定圈數，越過黑白方格旗衝線。轉彎前收油，出彎再加速。每輛車都有競速技能。卡住可按 R 或從選單重置車身，保留原本進度。</p><p><b>怎麼停車？</b><br>整台車進入亮起的格子，對齊長邊，車頭朝哪邊都行。按住手煞車停穩 1.5 秒。</p><p><b>電腦</b><br>方向鍵或 WASD 駕駛。往後按住會倒車。空白鍵手煞車，E 放技能，H 按喇叭，R 重置。</p><p><b>手機</b><br>左手轉動方向盤外圈，或在盤心左右滑動。轉得越多彎度越大，放開回正。右手踩油門，長按煞車可倒車。</p><p><b>跟車視角</b><br>競速時看路面箭頭和小地圖預判彎道，停車時跟著黃色指標找目標。點「全場」看整張地圖，點「跟車」回到車旁。</p><p><b>' +
       CARS[myCar].name +
       ' · ' +
       skill[0] +
@@ -508,13 +616,15 @@ function help() {
   );
 }
 function interaction() {
+  const phrases =
+    session.s?.mode === RACE
+      ? ['終點見！', '借過一下！', '彎道見真章！', '快追上了！', '別吃我的尾氣！', '超得漂亮！']
+      : ['這格我的！', '駕照雞腿換的？', '撞得起嗎？', '讓我一下！', '我來壓機關', '漂亮！'];
   modal(
     'talk',
     '車窗喊話',
     '<div class="talkBtns">' +
-      ['這格我的！', '駕照雞腿換的？', '撞得起嗎？', '讓我一下！', '我來壓機關', '漂亮！']
-        .map((t) => '<button class="plain" data-do="say">' + t + '</button>')
-        .join('') +
+      phrases.map((t) => '<button class="plain" data-do="say">' + t + '</button>').join('') +
       '</div><div class="field"><input aria-label="自訂短句" id="words" autocomplete="off" placeholder="自訂短句，最多 22 字" maxlength="22"></div><button class="primary" data-do="send">送出短句</button><button class="plain" data-do="horn">按喇叭</button><button data-do="audio">聲音及靜音設定</button>'
   );
 }
@@ -570,7 +680,7 @@ async function handle(action, btn) {
     }
     case 'invite': {
       const url = new URL(location.href);
-      url.search = '?v=012&room=' + s.code;
+      url.search = '?v=013&room=' + s.code;
       url.hash = '';
       try {
         await navigator.clipboard.writeText(url.href);
@@ -603,12 +713,13 @@ async function handle(action, btn) {
     case 'mode':
       if (
         session.local &&
-        +val !== 0 &&
+        !allowsBots(+val) &&
         !confirm(`${MODES[+val]}需要好友一起玩。要保留你的戰績並開啟好友連線嗎？電腦車手會離場。`)
       )
         return;
       session.command(action, +val);
       break;
+    case 'laps':
     case 'rule':
       session.command(action, +val);
       break;
@@ -731,6 +842,7 @@ function updateControls() {
   if (mask !== session.pressed) session.keys(mask);
 }
 function clearControls() {
+  hushEngine();
   held.clear();
   fingers.clear();
   resetWheel();
@@ -797,7 +909,63 @@ for (const button of qa('#race button[data-do]')) {
     { passive: false }
   );
 }
+function raceHud(s) {
+  const g = s.game,
+    order = standings(g);
+  const driver = order.find((a) => a.id === session.id);
+  engineSound(driver.locked ? null : driver);
+  const place = positionOf(order, driver);
+  const lap = Math.min(g.laps, driver.score + 1);
+  const objective = '競速賽 · ' + CIRCUITS[s.map][0];
+  const goal = '第 ' + place + ' 名 · ' + (driver.locked ? '完賽' : lap + ' / ' + g.laps + ' 圈');
+  if (lastGoal !== objective + goal) {
+    $('objective').textContent = objective;
+    $('goal').textContent = goal;
+    lastGoal = objective + goal;
+  }
+  const left = Math.max(0, g.limit - g.time);
+  const clock = left <= FINISH_WINDOW ? Math.ceil(left) + ' 秒' : formatTime(g.time * 1000).slice(0, -4);
+  if ($('timer').textContent !== clock) $('timer').textContent = clock;
+  const info = order
+    .map((a) => {
+      const k = s.players.findIndex((p) => p.id === a.id),
+        p = s.players[k];
+      const status = !p.online ? '離線' : a.locked ? '完賽' : Math.min(a.score + 1, g.laps) + '/' + g.laps;
+      return (
+        '<span style="color:' +
+        COLORS[k] +
+        '">#' +
+        positionOf(order, a) +
+        ' <b>' +
+        esc(a.id === session.id ? '你' : p.name) +
+        '</b> ' +
+        status +
+        '</span>'
+      );
+    })
+    .join('');
+  if (lastScore !== info) {
+    $('score').classList.toggle('crowded', order.length > 2);
+    $('score').innerHTML = info;
+    lastScore = info;
+  }
+  const soundKey =
+    'race-' +
+    s.round +
+    '-' +
+    Math.ceil(g.wait) +
+    '-' +
+    driver.score +
+    '-' +
+    g.cars.filter((a) => a.locked).length;
+  if (soundKey !== lastSound) {
+    lastSound = soundKey;
+    beep(g.wait ? 390 : 730, g.wait ? 0.15 : 0.35, 'triangle', g.wait ? 390 : 1020);
+  }
+  skillLabel(s, driver.locked ? null : driver);
+}
 function hud(s, t) {
+  if (s.mode === RACE) return raceHud(s);
   const g = s.game,
     a = active(s, session.id),
     m = MAPS[s.map];
@@ -890,7 +1058,10 @@ function hud(s, t) {
     $('score').innerHTML = info;
     lastScore = info;
   }
-  const label = !a ? '觀戰中' : a.cool > 0 ? Math.ceil(a.cool) + ' 秒' : SKILLS[CARS[a.car].skill][0];
+  skillLabel(s, a);
+}
+function skillLabel(s, a) {
+  const label = !a ? '觀戰中' : a.cool > 0 ? Math.ceil(a.cool) + ' 秒' : skillFor(s.mode, a.car)[0];
   if (lastKey !== label) {
     $('skill').textContent = label;
     $('keySkill').textContent = a ? 'E　' + label : label;
@@ -900,7 +1071,8 @@ function hud(s, t) {
 }
 const canvas = $('track');
 const touchLayout = window.matchMedia('(pointer: coarse), (max-width: 700px)');
-let overview = false,
+let raceCenter = null,
+  overview = false,
   viewport = null,
   lastRadar = -Infinity;
 function toggleView() {
@@ -928,13 +1100,19 @@ function measureTrack() {
   if (canvas.width !== w) canvas.width = w;
   if (canvas.height !== h) canvas.height = h;
 }
-function drawTrack(s, t) {
+function drawTrack(s, t, dt) {
   if (!viewport) return;
   const { width, height } = viewport;
   const phone = touchLayout.matches;
-  const driver = phone && (active(s, session.id) || (s.mode === 1 && s.game.cars[0]));
+  const racing = s.mode === RACE;
+  const driver = racing
+    ? active(s, session.id) || standings(s.game).find((a) => !a.locked)
+    : phone && (active(s, session.id) || (s.mode === 1 && s.game.cars[0]));
   const focus = driver && !overview && (positions.get(driver.id) || driver);
-  const view = camera(width, height, focus);
+  const view = racing
+    ? raceCamera(width, height, focus, driver, phone, raceCenter, dt)
+    : camera(width, height, focus);
+  if (racing) raceCenter = view;
   const c = canvas.getContext('2d');
   c.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
   c.lineJoin = 'round';
@@ -943,22 +1121,23 @@ function drawTrack(s, t) {
   c.save();
   c.scale(view.scale, view.scale);
   c.translate(-view.x, -view.y);
-  if (!focus && phone) {
+  if (!focus && (phone || racing)) {
     c.beginPath();
-    c.rect(0, 0, W, H);
+    c.rect(0, 0, racing ? TRACK_W : W, racing ? TRACK_H : H);
     c.clip();
   }
   scene(c, s, session.id, t / 1000, talk, positions, !!focus);
   c.restore();
-  if (phone) {
-    const goal = waypoint(s, driver);
+  if (phone || racing) {
+    const goal = racing ? null : waypoint(s, driver);
     if (focus && !s.game.stop) drawMarker(c, view, goal, focus);
     if (t - lastRadar >= 65) {
       radar($('radar'), s, session.id, view, goal, positions);
       lastRadar = t;
     }
   }
-  announcement(c, s, width, height);
+  if (racing) instruments(c, s, session.id, width, height, phone, $('radar'));
+  else announcement(c, s, width, height);
 }
 let simTime = performance.now(),
   lastFrame = simTime,
@@ -1000,7 +1179,7 @@ function draw(t) {
       p.a += angle(c.a - p.a) * k;
     }
   }
-  drawTrack(s, t);
+  drawTrack(s, t, dt);
   hud(s, t / 1000);
 }
 function resize() {

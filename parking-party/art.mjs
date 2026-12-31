@@ -1,4 +1,14 @@
 import {
+  RACE,
+  TRACK_SCALE,
+  TRACK_W,
+  TRACK_H,
+  HALF_ROAD,
+  circuit,
+  roadPoint,
+  formatTime,
+} from './circuit.mjs?v=013';
+import {
   CARS,
   MAPS,
   W,
@@ -14,8 +24,8 @@ import {
   inside,
   dist,
   fits,
-} from './core.mjs?v=012';
-import { edgeMarker } from './mobile.mjs?v=012';
+} from './core.mjs?v=013';
+import { edgeMarker } from './mobile.mjs?v=013';
 const dark = '#101b2b',
   cream = '#fff8da',
   pi = Math.PI;
@@ -510,7 +520,7 @@ function prop(c, b, map, t = 0) {
       );
     if (kind === 'stall') {
       rect(c, -38, -15, 76, 30, 3, '#813347', dark);
-      text(c, x > 560 ? '雞排' : '珍奶', 0, 0, 19);
+      text(c, b.sign || (x > 560 ? '雞排' : '珍奶'), 0, 0, 19);
     } else line(c, -w * 0.4, -h * 0.39, w * 0.4, -h * 0.39, '#ec9770', 3);
   } else if (kind === 'cone') {
     rect(c, -w / 2 + 2, -h / 2 + 4, w - 4, h - 9, 3, '#ba7846');
@@ -717,11 +727,273 @@ function target(c, b, t, color, caption, dim) {
   text(c, caption, 0, 0, caption.length > 2 ? 19 : 36, color, dark, w - 6);
   c.restore();
 }
+// Static course details are painted once per track. The active race only
+// composites this layer, the cars and the driver's display each frame.
+function ribbon(c, road, width, color, dashes = [], offset = 0) {
+  c.beginPath();
+  for (const [i, p] of road.nodes.entries()) {
+    const x = p.x - p.ty * offset,
+      y = p.y + p.tx * offset;
+    if (i === 0) c.moveTo(x, y);
+    else c.lineTo(x, y);
+  }
+  c.closePath();
+  c.setLineDash(dashes);
+  c.lineWidth = width;
+  c.strokeStyle = color;
+  c.stroke();
+  c.setLineDash([]);
+}
+function trackArrows(c, road, d, color, size = 1) {
+  const p = roadPoint(road, d);
+  c.save();
+  c.translate(p.x, p.y);
+  c.rotate(p.a);
+  c.scale(size, size);
+  for (const dx of [-12, 3]) {
+    c.translate(dx, 0);
+    path(c, 'M-5 -15L7 0L-5 15L-14 15L-2 0L-14 -15Z', color);
+    c.translate(-dx, 0);
+  }
+  c.restore();
+}
+function finishStripe(c, road) {
+  const p = roadPoint(road, 0);
+  c.save();
+  c.translate(p.x, p.y);
+  c.rotate(p.a);
+  rect(c, -17, -HALF_ROAD, 34, HALF_ROAD * 2, 1, '#f9f7e8', '#141c24', 3);
+  for (let j = 0; j < 24; j++) {
+    c.fillStyle = '#182535';
+    c.fillRect(j % 2 ? 0 : -16, -HALF_ROAD + j * 11.5, 16, 11.5);
+  }
+  c.restore();
+}
+const surroundings = ['#354554', '#3b2c48', '#4e7b5f', '#225466', '#47775e', '#996541', '#b6d4df', '#364462'];
+export function coursePreview(c, s) {
+  const road = circuit(s),
+    accent = MAPS[s.map].accent;
+  c.save();
+  c.scale(1 / TRACK_SCALE, 1 / TRACK_SCALE);
+  c.fillStyle = surroundings[s.map];
+  c.fillRect(0, 0, TRACK_W, TRACK_H);
+  c.lineJoin = 'round';
+  ribbon(c, road, 318, dark);
+  ribbon(c, road, 296, cream);
+  ribbon(c, road, 297, '#e35147', [65, 65]);
+  ribbon(c, road, 245, '#283343');
+  for (let d = 130; d < road.length; d += 360) trackArrows(c, road, d, accent, 3.2);
+  finishStripe(c, road);
+  const flag = roadPoint(road, 0);
+  dot(c, flag.x, flag.y, 47, cream, dark, 14);
+  dot(c, flag.x, flag.y, 28, '#ffbc34');
+  c.restore();
+}
+
+function stands(c, random) {
+  rect(c, -98, -39, 196, 84, 8, '#0d1e3299');
+  rect(c, -102, -44, 196, 82, 7, '#2a3544', '#9daebb', 5);
+  for (let row = 0; row < 3; row++) {
+    const y = -31 + row * 22;
+    line(c, -97, y + 8, 89, y + 8, '#111b2a', 9);
+    for (let n = 0; n < 12; n++) {
+      const x = n * 15 - 86;
+      if (random() < 0.12) continue;
+      dot(c, x, y + 3, 7, ['#3985b1', '#ffe399', '#eb6544', '#60c6ac', '#eaa0c4'][Math.floor(random() * 5)]);
+      dot(c, x, y, 5, random() > 0.5 ? '#553e39' : '#f6ba83');
+      dot(c, x - 1, y - 2, 2, '#ffffff77');
+    }
+  }
+  rect(c, -105, 25, 203, 15, 3, '#7288a1', dark);
+  line(c, -97, 28, 94, 28, '#d5e5ec', 3);
+}
+function raceGround(c, s) {
+  const road = circuit(s),
+    random = rnd(s.map * 77 + s.layout + 221),
+    accent = MAPS[s.map].accent;
+  const base = surroundings[s.map];
+  c.save();
+  c.lineJoin = 'round';
+  c.lineCap = 'butt';
+  c.fillStyle = base;
+  c.fillRect(0, 0, TRACK_W, TRACK_H);
+  for (let x = -700; x < TRACK_W; x += 129) line(c, x, 0, x + 700, TRACK_H, '#ffffff08', 65);
+  for (let y = 66; y < TRACK_H; y += 168) {
+    for (let x = 88; x < TRACK_W; x += 214) {
+      const px = x + (random() - 0.5) * 40,
+        py = y + (random() - 0.5) * 32;
+      const distance = Math.min(...road.nodes.map((p) => Math.hypot(p.x - px, p.y - py)));
+      if (distance < HALF_ROAD + 104 || random() < 0.18) continue;
+      if (random() < 0.22) {
+        c.save();
+        c.translate(px, py);
+        stands(c, random);
+        c.restore();
+      } else {
+        const h = 54 + random() * 23;
+        const sign = ['珍奶', '雞排', '串燒', '涼麵', '豆花', '地瓜', '烤玉米', '鹽酥雞'][
+          Math.floor(8 * random())
+        ];
+        const kind = MAPS[s.map].prop;
+        prop(c, { kind, sign, x: px, y: py, w: h * 1.88, h }, s.map);
+      }
+    }
+  }
+  ribbon(c, road, 361, '#08142648');
+  ribbon(c, road, 341, '#132534');
+  ribbon(c, road, 332, '#94a5aa');
+  ribbon(c, road, 322, '#263446');
+  ribbon(c, road, 314, accent, [28, 30]);
+  ribbon(c, road, 304, '#101a27');
+  ribbon(c, road, 2 * HALF_ROAD + 14, cream);
+  ribbon(c, road, 2 * HALF_ROAD + 14, '#e3483f', [37, 37]);
+  ribbon(c, road, 2 * HALF_ROAD - 18, '#121e2d');
+  ribbon(c, road, 2 * HALF_ROAD - 24, '#f8eedd');
+  const surface = grad(c, 0, 0, TRACK_W, TRACK_H, '#384658', '#455163', '#343f50');
+  ribbon(c, road, 2 * HALF_ROAD - 31, surface);
+  for (const side of [-1, 1]) {
+    ribbon(c, road, 24, '#07142618', [], side * 108);
+    ribbon(c, road, 4, '#f3edd670', [38, 50], side * 49);
+    for (const gap of [-13, 13]) ribbon(c, road, 7, '#0a18221c', [180, 76, 124, 220], side * 62 + gap);
+  }
+  for (let i = 0; i < 42000; i++) {
+    c.fillStyle = i % 2 ? '#00000014' : '#ffffff15';
+    c.fillRect(random() * TRACK_W, random() * TRACK_H, random() * 4 + 0.5, random() * 2 + 0.6);
+  }
+  for (let d = 160; d < road.length - 260; d += 202) {
+    trackArrows(c, road, d, '#fff5cf99', 1.32);
+    const p = roadPoint(road, d),
+      q = roadPoint(road, d + 112);
+    const turn = angle(q.a - p.a);
+    if (Math.abs(turn) < 0.22) continue;
+    const flag = roadPoint(road, d, -Math.sign(turn) * 176);
+    c.save();
+    c.translate(flag.x, flag.y);
+    c.rotate(flag.a);
+    rect(c, -43, -12, 86, 24, 4, '#182337', '#0e1625', 3);
+    for (let k = -2; k <= 2; k++) {
+      c.translate(k * 15, 0);
+      path(c, 'M-6 -9L1 0L-6 9L0 9L7 0L0 -9Z', '#ffcf38');
+      c.translate(-k * 15, 0);
+    }
+    c.restore();
+  }
+  const start = roadPoint(road, 0);
+  c.save();
+  c.translate(start.x, start.y);
+  c.rotate(start.a);
+  for (const side of [-1, 1]) {
+    for (const row of [0, 1]) {
+      const x = -64 - row * 106,
+        y = 56 * side;
+      rect(c, x - 45, y - 26, 90, 52, 1, null, '#fff8d5a6', 3);
+      line(c, x + 45, y - 26, x + 45, y + 26, '#ffce46', 6);
+    }
+    c.save();
+    c.translate(-86, side * 212);
+    stands(c, random);
+    c.restore();
+    c.save();
+    c.translate(133, side * 198);
+    if (Math.cos(start.a) < 0) c.rotate(pi);
+    rect(c, -96, -25, 192, 50, 6, dark, '#8593a5', 3);
+    text(c, 'FINISH', 0, 0, 28, '#ffda58');
+    for (const x of [-76, 76]) {
+      dot(c, x, 0, 8, '#7fffd9');
+      glow(c, x, 0, 24, '#39efc58c');
+    }
+    c.restore();
+  }
+  c.restore();
+  finishStripe(c, road);
+  c.restore();
+}
+
+let circuitLayer, circuitKey;
+function drawCourse(c, s) {
+  const key = s.map * 16 + s.layout;
+  if (key !== circuitKey) {
+    circuitLayer ??= document.createElement('canvas');
+    circuitLayer.width = TRACK_W;
+    circuitLayer.height = TRACK_H;
+    raceGround(circuitLayer.getContext('2d'), s);
+    circuitKey = key;
+  }
+  c.drawImage(circuitLayer, 0, 0);
+}
+
+function courseRadar(c, s, me, positions) {
+  const road = circuit(s);
+  c.save();
+  c.scale(1 / TRACK_SCALE, 1 / TRACK_SCALE);
+  c.lineJoin = 'round';
+  ribbon(c, road, 130, '#6a7d96');
+  const flag = roadPoint(road, 0);
+  rect(c, flag.x - 32, flag.y - 108, 64, 216, 2, '#ffe991');
+  for (const car of [...s.game.cars].sort((a, b) => Number(a.id === me) - Number(b.id === me))) {
+    if (car.locked) continue;
+    const p = positions.get(car.id) || car;
+    const color = COLORS[s.players.findIndex((o) => o.id === car.id)];
+    dot(c, p.x, p.y, car.id === me ? 103 : 78, color, car.id === me ? '#ffffff' : dark, 30);
+  }
+  c.restore();
+}
+
+// Draw race information in viewport pixels, independent of the zoom level.
+export function instruments(c, s, me, width, height, phone, mini) {
+  const g = s.game,
+    driver = g.cars.find((a) => a.id === me);
+  if (!driver) return;
+  const unit = phone ? 1 : 1.36;
+  c.save();
+  c.scale(unit, unit);
+  const w = width / unit,
+    h = height / unit;
+  if (!phone) {
+    rect(c, w - 148, 10, 137, 79, 9, '#102036da', '#7b94aa', 1.5);
+    c.drawImage(mini, w - 144, 14, 129, 71);
+  }
+  const speed = Math.round(Math.hypot(driver.vx, driver.vy) * 0.39);
+  const lapTime = Math.max(0, g.time * 1000 - driver.lapStart);
+  const lastLap = driver.lastLap && lapTime < 2300;
+  const clock = driver.locked
+    ? '完賽 ' + formatTime(driver.finished)
+    : lastLap
+      ? '單圈 ' + formatTime(driver.lastLap)
+      : '圈速 ' + formatTime(lapTime).slice(0, -2);
+  rect(c, 8, h - 32, 110, 25, 7, '#0b1b2de8', '#acc2cd77', 1.2);
+  text(c, clock, 63, h - 20, 12, lastLap || driver.locked ? '#75fadc' : cream, '', 102);
+  rect(c, w - 96, h - 32, 88, 25, 7, '#0b1b2de8', '#acc2cd77', 1.2);
+  text(c, speed + ' km/h', w - 52, h - 20, 13, '#ffe283');
+  if (g.wait > 0 || g.time < 0.85) {
+    const left = Math.ceil(g.wait);
+    rect(c, w / 2 - 74, 7, 148, 39, 12, '#0d1929ee', '#aabbd1', 2);
+    for (let i = 0; i < 3; i++) {
+      const x = w / 2 - 52 + i * 27;
+      const color = left === 0 ? '#54f5bc' : i <= 3 - left ? '#ff5c4c' : '#455368';
+      dot(c, x, 26, 10, color, dark, 2);
+      glow(c, x, 26, 16, color + '95');
+    }
+    text(c, left || 'GO!', w / 2 + 39, 26, 21, left ? '#ffdd78' : '#5dffd6');
+  } else if (driver.wrong || driver.locked || g.cars.some((a) => a.locked)) {
+    const msg = driver.locked
+      ? '已完賽 · 觀戰中'
+      : driver.wrong
+        ? '逆向！跟著箭頭轉向'
+        : '最後 ' + Math.ceil(g.limit - g.time) + ' 秒';
+    rect(c, w / 2 - 77, 7, 154, 28, 9, '#142338ef', driver.wrong ? '#ff8173' : '#ffdd78', 1.5);
+    text(c, msg, w / 2, 21, 14, driver.wrong ? '#ff9784' : '#ffdf83');
+  }
+  c.restore();
+}
+
 export function scene(c, s, me, t, chat, positions, following) {
-  scenery(c, s);
+  const racing = s.mode === RACE;
+  if (racing) drawCourse(c, s);
+  else scenery(c, s);
   const g = s.game;
   const color = (id) => COLORS[s.players.findIndex((p) => p.id === id)];
-  for (const b of hazards(s)) prop(c, b, s.map, t);
+  if (!racing) for (const b of hazards(s)) prop(c, b, s.map, t);
   if (s.mode === 1) {
     g.checks.forEach((p, i) => {
       dot(c, p.x, p.y, 43, i < g.passed ? '#27bd8b56' : '#f5e47339', i < g.passed ? '#51ebbb' : '#ffda54', 4);
@@ -751,12 +1023,22 @@ export function scene(c, s, me, t, chat, positions, following) {
     );
   }
   for (const a of g.cars) {
+    if (racing && a.locked) continue;
     const v = CARS[a.car],
       p = positions.get(a.id) || a;
     c.save();
     c.translate(p.x, p.y);
     c.rotate(p.a + pi / 2);
-    if (a.slip || a.impact > 0 || Math.hypot(a.vx, a.vy) > 230) {
+    if (racing) {
+      rect(c, -v.w / 2 - 4, -v.len / 2 - 3, v.w + 8, v.len + 6, 13, null, color(a.id), a.id === me ? 4 : 2.5);
+      if (Math.hypot(a.vx, a.vy) > 270)
+        mirror(c, () => {
+          const length = 30 + 14 * Math.sin(25 * t);
+          line(c, v.w / 2 + 8, 8, v.w / 2 + 8, 8 + length, '#daf9ff55', 2);
+          line(c, v.w / 2 + 12, 24, v.w / 2 + 12, 48 + length, '#daf9ff44', 1.6);
+        });
+    }
+    if (a.slip || a.impact > 0 || (!racing && Math.hypot(a.vx, a.vy) > 230)) {
       mirror(c, () => {
         rect(c, v.w * 0.3, 17, 6, 50, 3, '#07142650');
         for (let i = 0; i < 4; i++)
@@ -779,7 +1061,7 @@ export function scene(c, s, me, t, chat, positions, following) {
         '#e3fcffa0',
         3
       );
-      if (['turbo', 'dash', 'surge', 'ram', 'heavy'].includes(v.skill))
+      if (['turbo', 'dash', 'surge', 'ram', 'heavy'].includes(v.skill) || (racing && v.skill === 'reverse'))
         mirror(c, () => path(c, 'M5 28 L10 56 17 29Z', '#ffb231'));
     }
     if (a.impact > 0.05) {
@@ -803,6 +1085,7 @@ export function scene(c, s, me, t, chat, positions, following) {
         f.kind === 'splash' ? '#32bafa65' : f.kind === 'harvest' ? '#ab723d85' : '#2025337e'
       );
   for (const a of g.cars) {
+    if (racing && a.locked) continue;
     const p = positions.get(a.id) || a,
       player = s.players.find((q) => q.id === a.id);
     const talk = chat.get(a.id),
@@ -818,14 +1101,14 @@ export function scene(c, s, me, t, chat, positions, following) {
             : (a.id === me ? '你 · ' : '') + player.name;
     if (following && !saying && [...caption].length > 5) caption = [...caption].slice(0, 4).join('') + '…';
     const label = clamp([...caption].length * 17 + 22, 50, 181);
-    const x = clamp(p.x, label / 2 + 5, W - label / 2 - 5);
+    const x = clamp(p.x, label / 2 + 5, (racing ? TRACK_W : W) - label / 2 - 5);
     let y = p.y > 92 ? p.y - 60 : p.y + 60;
     // In a tight pack, move the nameplate away from other vehicles so a
     // neighbouring truck's name never hides the driver's car.
     if (following) {
       const obstructs = (cy) =>
         cy < 16 ||
-        cy > H - 26 ||
+        cy > (racing ? TRACK_H : H) - 26 ||
         g.cars.some((other) => {
           if (other === a) return false;
           const at = positions.get(other.id) || other;
@@ -914,6 +1197,7 @@ export function radar(canvas, s, me, view, goal, positions) {
   c.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
   c.fillStyle = '#122235';
   c.fillRect(0, 0, W, H);
+  if (s.mode === RACE) return courseRadar(c, s, me, positions);
   c.fillStyle = '#4b6076';
   for (const b of barriers(s)) c.fillRect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h);
   if (view.w < W || view.h < H) {

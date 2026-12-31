@@ -1,6 +1,19 @@
+import {
+  RACE,
+  LAP_CHOICES,
+  HALF_ROAD,
+  circuit,
+  roadPoint,
+  project,
+  raceStarts,
+  placeOnRoad,
+  standings,
+  registerProgress,
+  pilot,
+} from './circuit.mjs?v=013';
 // The host owns the clock, controls, collision impulses, and scoring.
-// Keep existing room handshakes and reload snapshots compatible.
-export const ROOM_VERSION = 'PP-0.1.1',
+// Race state needs the upgraded client on every seat.
+export const ROOM_VERSION = 'PP-0.1.3',
   W = 1120,
   H = 620,
   STEP = 1 / 60;
@@ -8,7 +21,7 @@ export const clamp = (x, min, max) => Math.max(min, Math.min(max, x));
 export const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 export const angle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 export const COLORS = ['#50f3ca', '#ffba49', '#89c6ff', '#fa91da'];
-export const MODES = ['搶車位', '技術停車', '合作闖關'];
+export const MODES = ['搶車位', '技術停車', '合作闖關', '競速賽'];
 export const POINT_GOAL = 5,
   CHANCES = 5,
   HEAT_SECONDS = 30,
@@ -82,6 +95,29 @@ export const MAPS = [
   prop,
   mission: id % 2 ? '救援推車' : '雙人機關',
 }));
+// Short race effects reward timing. Speed and handling stay close enough
+// that even a heavy truck can win without removing its mass advantage.
+export const RACE_SKILLS = {
+  dash: ['直線短衝', '瞬間向前衝刺，適合出彎', 6, 0.55],
+  turbo: ['渦輪增壓', '2 秒內提升極速', 8, 2],
+  shield: ['防撞護盾', '3 秒內抵抗碰撞與路面干擾', 8, 3],
+  shove: ['開路震波', '把緊貼車身的對手推遠', 7, 0.45],
+  surge: ['電能彈射', '向前加速，2 秒內防滑', 7, 2],
+  pivot: ['靈巧過彎', '1.6 秒內加快轉向並提高抓地力', 5, 1.6],
+  brake: ['彎道校正', '車頭對準賽道並穩定出彎', 6, 1.1],
+  glue: ['強力抓地', '3 秒內防滑，減少入彎甩尾', 6, 3],
+  camp: ['穩定底盤', '2.5 秒內提升推力和抗撞力', 7, 2.5],
+  smoke: ['烏煙瘴氣', '車尾放煙，追車經過會減速', 6, 1.1],
+  ram: ['鏟斗突進', '短距離衝刺並增加撞擊力', 7, 1.4],
+  reverse: ['回火加速', '爆發加速，落後時衝得更遠', 6, 0.7],
+  splash: ['海水潑灑', '灑下水漬，讓後車打滑', 7, 0.65],
+  siren: ['大聲公', '讓附近對手短暫減速', 8, 0.7],
+  harvest: ['田野旋風', '向後撒出兩團泥煙，自己暫時防滑', 8, 2],
+  heavy: ['重裝衝鋒', '2.5 秒內提升極速和推力', 7, 2.5],
+};
+export const skillFor = (mode, car) => (mode === RACE ? RACE_SKILLS : SKILLS)[CARS[car].skill];
+export const allowsBots = (mode) => mode === 0 || mode === RACE;
+
 export const K = { L: 1, R: 2, GO: 4, BACK: 8, BRAKE: 16 };
 // The low five bits still work with keyboard-only hosts. Bits 5–9 carry
 // wheel travel. No travel bits means a digital key at full lock.
@@ -269,6 +305,7 @@ export function room(p, code = '', seed = Math.floor(Math.random() * 4294967296)
     host: p.id,
     players: [p],
     mode: 0,
+    laps: 3,
     rule: 0,
     map: -1,
     phase: 'lobby',
@@ -312,7 +349,7 @@ export function canStart(s) {
     s.players.length >= 2 &&
     s.players.length <= 4 &&
     s.players.every(
-      (p) => p.online && (!p.bot || s.mode === 0) && (s.phase === 'end' || p.ready || p.id === s.host)
+      (p) => p.online && (!p.bot || allowsBots(s.mode)) && (s.phase === 'end' || p.ready || p.id === s.host)
     )
   );
 }
@@ -345,7 +382,8 @@ export function start(s) {
     pressed: false,
     crates: s.mode === 2 && s.map % 2 ? [{ x: 560, y: 311, vx: 0, vy: 0, r: 44 }] : [],
   };
-  setup(s);
+  if (s.mode === RACE) startRace(s);
+  else setup(s);
   return true;
 }
 // Draw without replacement. Prefer bays clear of the starting grid, rotate
@@ -465,6 +503,7 @@ export function special(s, id) {
     c = active(s, id);
   if (!c || c.cool > 0 || g.stop || g.wait) return;
   const k = CARS[c.car].skill;
+  if (s.mode === RACE) return raceSkill(s, c, k);
   c.cool = SKILLS[k][2];
   c.power = {
     dash: 0.44,
@@ -521,6 +560,7 @@ export function resetCar(s, id) {
   const g = s.game,
     c = active(s, id);
   if (!c || c.reset > 0 || g.stop || g.wait) return;
+  if (s.mode === RACE) return placeOnRoad(s, c);
   const i = g.cars.indexOf(c),
     all = spawns(s);
   const ordered = all.slice(i).concat(all.slice(0, i));
@@ -636,7 +676,10 @@ export function drive(c, keys, dt, hazards = [], clouds = []) {
     k = v.skill;
   for (const f of ['power', 'cool', 'impact', 'slip', 'reset']) c[f] = Math.max(0, c[f] - dt);
   const turf = hazards.find((b) => inside(c, b))?.kind;
-  const grip = c.power && ['glue', 'surge', 'harvest'].includes(k),
+  const racing = c.progress != null;
+  const grip =
+      c.power &&
+      (['glue', 'surge', 'harvest'].includes(k) || (racing && ['pivot', 'brake', 'shield'].includes(k))),
     smoked = clouds.some((b) => b.id !== c.id && dist(b, c) < 69);
   const ice = !grip && (c.slip || smoked || ['wet', 'ice'].includes(turf));
   const brake = keys & K.BRAKE,
@@ -644,12 +687,17 @@ export function drive(c, keys, dt, hazards = [], clouds = []) {
   const turn = steeringAmount(keys);
   let fwd = Math.cos(c.a) * c.vx + Math.sin(c.a) * c.vy;
   const pivot = c.power && k === 'pivot';
+  const handling = racing ? (pivot ? 1.3 : 1) * clamp(v.turn * 0.94, 2.86, 3.52) : v.turn;
   c.a = angle(
     c.a +
       turn *
-        v.turn *
+        handling *
         dt *
-        (pivot ? 1.85 : clamp(0.29 + Math.abs(fwd) / 95, 0.29, 1)) *
+        (racing
+          ? clamp(0.54 + Math.abs(fwd) / 210, 0.54, 1)
+          : pivot
+            ? 1.85
+            : clamp(0.29 + Math.abs(fwd) / 95, 0.29, 1)) *
         (fwd < -8 ? -1 : 1) *
         (brake ? 1.28 : 1)
   );
@@ -657,20 +705,154 @@ export function drive(c, keys, dt, hazards = [], clouds = []) {
     sin = Math.sin(c.a);
   fwd = cos * c.vx + sin * c.vy;
   let side = (-sin * c.vx + cos * c.vy) * Math.exp(-dt * (grip ? 17 : ice ? 1.7 : brake ? 3 : 11));
-  const max =
-    v.speed *
-    (c.power && k === 'turbo' ? 1.42 : c.power && k === 'heavy' ? 1.32 : 1) *
-    (smoked ? 0.53 : turf === 'mud' && !grip ? 0.55 : 1);
-  if (thrust && !brake) {
-    fwd += thrust * dt * (fwd * thrust < 0 ? 434 : max * 1.7);
-    const clipped = clamp(fwd, -max * 0.64, max);
-    fwd = clipped + (fwd - clipped) * Math.exp(-dt * 4);
-  } else fwd *= Math.exp(-dt * (brake ? 10 : ice ? 1.25 : 3.1));
-  if (brake) side *= Math.exp(-dt * 4);
+  if (racing) {
+    const base = 305 + (v.speed - 170) * 0.48;
+    const boost = c.power
+      ? { turbo: 1.23, heavy: 1.21, camp: 1.12, dash: 1.3, surge: 1.07, reverse: 1.21, ram: 1.15 }[k] || 1
+      : 1;
+    const max = base * boost * (smoked && !grip ? 0.65 : 1);
+    if (thrust && !brake) {
+      fwd += thrust * dt * (fwd * thrust < 0 ? 640 : 350 + v.speed * 0.68);
+      const limit = clamp(fwd, -max * 0.5, max);
+      fwd = limit + (fwd - limit) * Math.exp(-dt * 6);
+    } else fwd *= Math.exp(-dt * (brake ? 3.6 : 1.05));
+    if (!ice) side *= Math.exp(-dt * (grip ? 14 : 4));
+  } else {
+    const max =
+      v.speed *
+      (c.power && k === 'turbo' ? 1.42 : c.power && k === 'heavy' ? 1.32 : 1) *
+      (smoked ? 0.53 : turf === 'mud' && !grip ? 0.55 : 1);
+    if (thrust && !brake) {
+      fwd += thrust * dt * (fwd * thrust < 0 ? 434 : max * 1.7);
+      const clipped = clamp(fwd, -max * 0.64, max);
+      fwd = clipped + (fwd - clipped) * Math.exp(-dt * 4);
+    } else fwd *= Math.exp(-dt * (brake ? 10 : ice ? 1.25 : 3.1));
+    if (brake) side *= Math.exp(-dt * 4);
+  }
   c.vx = cos * fwd - sin * side;
   c.vy = sin * fwd + cos * side;
   c.x += c.vx * dt;
   c.y += c.vy * dt;
+}
+
+function startRace(s) {
+  const g = s.game;
+  g.laps = LAP_CHOICES.includes(s.laps) ? s.laps : 3;
+  g.limit = 60 * g.laps + 30;
+  g.targets = [];
+  g.message = '';
+  g.seq++;
+  const grid = raceStarts(s);
+  g.cars = s.players.map((p, i) => ({
+    ...spawn(s, p, i),
+    ...grid[i],
+    locked: false,
+    sector: 0,
+    lapStart: 0,
+    lastLap: 0,
+    bestLap: 0,
+    finished: null,
+    wrong: false,
+  }));
+}
+
+function raceSkill(s, c, k) {
+  const g = s.game;
+  const [, , cool, duration] = RACE_SKILLS[k];
+  c.cool = cool;
+  c.power = duration;
+  if (k === 'brake') {
+    const p = roadPoint(circuit(s), c.progress + 35);
+    c.a = p.a;
+    c.slip = 0;
+    const speed = clamp(Math.hypot(c.vx, c.vy), 160, 310);
+    c.vx = speed * Math.cos(p.a);
+    c.vy = speed * Math.sin(p.a);
+  } else if (['dash', 'surge', 'ram', 'reverse'].includes(k)) {
+    const behind = g.cars.some((other) => other.progress > c.progress + 150);
+    const speed = { dash: 480, surge: 452, ram: 430, reverse: behind ? 488 : 407 }[k];
+    c.vx = speed * Math.cos(c.a);
+    c.vy = speed * Math.sin(c.a);
+  } else if (['smoke', 'splash', 'harvest'].includes(k)) {
+    for (const side of k === 'harvest' ? [-47, 47] : [0]) {
+      g.clouds.push({
+        id: c.id,
+        kind: k,
+        life: k === 'splash' ? 3.5 : 2.7,
+        x: c.x - 47 * Math.cos(c.a) + side * Math.sin(c.a),
+        y: c.y - 47 * Math.sin(c.a) - side * Math.cos(c.a),
+      });
+    }
+  } else if (k === 'shove' || k === 'siren') {
+    for (const other of g.cars) {
+      const gap = dist(c, other);
+      if (other === c || other.locked || gap > 165 || (other.power && CARS[other.car].skill === 'shield'))
+        continue;
+      if (k === 'shove') {
+        const force = 178 / Math.max(1, gap);
+        other.vx += (other.x - c.x) * force;
+        other.vy += (other.y - c.y) * force;
+      } else {
+        other.vx *= 0.52;
+        other.vy *= 0.52;
+      }
+    }
+  }
+}
+
+function raceWall(c, road, dt) {
+  const p = project(road, c);
+  const v = CARS[c.car],
+    sign = Math.sign(p.offset);
+  // Resolve the rounded body along the track normal. A single hard impact
+  // deflects the nose. While scraping, scrub speed without steering for the driver.
+  const relative = angle(c.a - Math.atan2(p.ty, p.tx));
+  const clearance = v.w / 2 + ((v.len - v.w) / 2) * Math.abs(Math.sin(relative));
+  const overlap = Math.abs(p.offset) + clearance - HALF_ROAD;
+  if (overlap <= 0) return p;
+  const nx = -p.ty * sign,
+    ny = p.tx * sign;
+  c.x -= nx * overlap;
+  c.y -= ny * overlap;
+  const speed = c.vx * nx + c.vy * ny;
+  if (speed > 0) {
+    if (speed > 85 && !c.impact) {
+      wallImpact(c);
+      c.a = angle(c.a - clamp(relative, -0.14, 0.14));
+    }
+    const friction = Math.exp(-4.8 * dt);
+    c.vx = (c.vx - nx * speed * 1.22) * friction;
+    c.vy = (c.vy - ny * speed * 1.22) * friction;
+  }
+  return p;
+}
+
+function raceStep(s, keys, dt) {
+  const g = s.game,
+    road = circuit(s);
+  const moving = g.cars.filter((c) => !c.locked);
+  for (const [i, c] of g.cars.entries()) {
+    if (c.locked) continue;
+    let mask = keys[c.id] || 0;
+    if (s.players[i].bot) {
+      const bot = pilot(s, c, i, dt, CARS[c.car]);
+      mask = steeringMask(bot.turn) | (bot.gas ? K.GO : bot.brake ? K.BRAKE : 0);
+      if (bot.skill) special(s, c.id);
+    }
+    drive(c, mask, dt, [], g.clouds);
+  }
+  for (let i = 0; i < moving.length; i++) {
+    for (let j = i + 1; j < moving.length; j++) crash(moving[i], moving[j]);
+  }
+  for (const c of moving) {
+    const p = raceWall(c, road, dt);
+    registerProgress(g, c, road, p, dt);
+  }
+  if (g.time < g.limit && g.cars.some((c) => !c.locked)) return;
+  const order = standings(g);
+  for (const c of order) tally(s, c);
+  const winners = order.filter((c) => c.locked && c.finished === order[0].finished).map((c) => c.id);
+  finish(s, winners, winners.length ? '衝線！' : '時間到，無人完賽');
 }
 
 function tally(s, c) {
@@ -936,6 +1118,7 @@ export function step(s, keys = {}, dt = STEP) {
   g.time += dt;
   for (const cloud of g.clouds) cloud.life -= dt;
   g.clouds = g.clouds.filter((b) => b.life > 0);
+  if (s.mode === RACE) return raceStep(s, keys, dt);
   const blocks = barriers(s),
     terrain = hazards(s),
     obstacles = edges.concat(blocks, terrain.filter(solid));

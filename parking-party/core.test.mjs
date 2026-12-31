@@ -1,6 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Session } from './session.mjs';
+import {
+  RACE,
+  SECTORS,
+  LAP_CHOICES,
+  FINISH_WINDOW,
+  HALF_ROAD,
+  TRACK_W,
+  TRACK_H,
+  CIRCUITS,
+  circuit,
+  roadPoint,
+  project,
+  registerProgress,
+  standings,
+  positionOf,
+  formatTime,
+} from './circuit.mjs';
 import { beginTurn, turnTo, camera, waypoint, edgeMarker } from './mobile.mjs';
 import {
   room,
@@ -17,6 +34,8 @@ import {
   CARS,
   MAPS,
   SKILLS,
+  RACE_SKILLS,
+  skillFor,
   BAYS,
   POINT_GOAL,
   CHANCES,
@@ -527,4 +546,213 @@ test('Navigation only points to available targets and follows the current stage 
   assert.equal(waypoint(team, driver).label, '門');
   team.game.opened = true;
   assert.equal(waypoint(team, driver).owner, driver.id);
+});
+
+test('All race layouts close at the line, with safe margins and continuous road projection', () => {
+  assert.equal(CIRCUITS.length, 8);
+  for (const map of MAPS.keys()) {
+    for (let layout = 0; layout < 16; layout++) {
+      const road = circuit({ map, layout });
+      assert.ok(road.length > 4000);
+      assert.deepEqual(roadPoint(road, 0), roadPoint(road, road.length));
+      for (const node of road.nodes) {
+        assert.ok(Math.min(node.x, TRACK_W - node.x, node.y, TRACK_H - node.y) > HALF_ROAD);
+        const car = roadPoint(road, node.d + 0.5);
+        const p = project(road, { ...car, progress: node.d - 4 });
+        assert.ok(Math.abs(p.d - node.d - 0.5) < 0.001);
+      }
+    }
+  }
+});
+test('Race progress needs every sector, rejects rocking over the line and clears wrong-way on recovery', () => {
+  const s = fresh(2, RACE),
+    g = s.game,
+    c = g.cars[0],
+    r = circuit(s);
+  function advanceTo(d) {
+    const position = roadPoint(r, d);
+    const dir = Math.sign(d - c.progress);
+    Object.assign(c, position, {
+      vx: 200 * dir * Math.cos(position.a),
+      vy: 200 * dir * Math.sin(position.a),
+    });
+    g.time += STEP;
+    registerProgress(g, c, r, project(r, c), STEP);
+  }
+  for (let i = 0; i < 3; i++) {
+    advanceTo(7);
+    assert.equal(c.wrong, false);
+    advanceTo(-9);
+    assert.equal(c.wrong, true);
+    assert.equal(c.sector, 0);
+  }
+  for (let i = 1; i <= SECTORS * 2; i++) {
+    const gate = (i * r.length) / SECTORS;
+    for (let d = c.progress + 6; d < gate; d += 6) advanceTo(d);
+    advanceTo(gate + 1);
+    advanceTo(gate - 5);
+    advanceTo(gate + 4);
+    assert.equal(c.sector, i);
+    assert.equal(c.score, Math.floor(i / SECTORS));
+    const before = c.progress;
+    c.reset = 0;
+    resetCar(s, c.id);
+    assert.equal(c.progress, before);
+    assert.equal(c.sector, i);
+    assert.ok(Math.abs(project(r, c).offset) < HALF_ROAD);
+  }
+  assert.ok(c.bestLap > 0 && c.bestLap <= c.lastLap);
+  assert.equal(c.locked, false);
+});
+function nearFinish(s, distances) {
+  const g = s.game,
+    road = circuit(s);
+  g.time = 42;
+  for (const [i, gap] of distances.entries()) {
+    const progress = road.length * g.laps - gap;
+    const at = roadPoint(road, progress, i ? 56 : -56);
+    Object.assign(g.cars[i], at, {
+      progress,
+      vx: 240 * Math.cos(at.a),
+      vy: 240 * Math.sin(at.a),
+      score: g.laps - 1,
+      sector: SECTORS * g.laps - 1,
+      lapStart: 26000,
+    });
+  }
+}
+test('Crossings in a single tick are timed independently, including an exact tie', () => {
+  for (const tie of [true, false]) {
+    const s = fresh(2, RACE),
+      g = s.game;
+    nearFinish(s, [tie ? 1 : 3, 1]);
+    step(s);
+    assert.equal(s.phase, 'end');
+    const order = standings(g);
+    assert.deepEqual(g.winners, tie ? ['self', 'p1'] : ['p1']);
+    assert.equal(positionOf(order, g.cars[0]), tie ? 1 : 2);
+    assert.equal(positionOf(order, g.cars[1]), 1);
+    assert.ok(order[0].finished > 42000 && order[0].finished < 42017);
+    assert.equal(order[0].lastLap, order[0].finished - 26000);
+    assert.equal(s.players[0].wins, Number(tie));
+    assert.equal(s.players[1].wins, 1);
+    assert.equal(formatTime(68009), '1:08.009');
+  }
+});
+test('Checkered flag starts a grace period. Idle rooms expire without a fabricated winner', () => {
+  const s = fresh(2, RACE),
+    g = s.game;
+  nearFinish(s, [2]);
+  step(s);
+  const c = g.cars[0];
+  assert.equal(s.phase, 'race');
+  assert.equal(g.limit, c.finished / 1000 + FINISH_WINDOW);
+  const snapshot = structuredClone(c);
+  special(s, c.id);
+  resetCar(s, c.id);
+  run(s, FINISH_WINDOW * 60 - 1, { self: K.GO });
+  assert.equal(s.phase, 'race');
+  assert.deepEqual(c, snapshot);
+  run(s, 2);
+  assert.equal(s.phase, 'end');
+  assert.deepEqual(g.winners, [c.id]);
+  assert.equal(g.cars[1].finished, null);
+  const idle = fresh(2, RACE);
+  idle.game.time = idle.game.limit;
+  step(idle);
+  assert.equal(idle.phase, 'end');
+  assert.deepEqual(idle.game.winners, []);
+});
+test('All 16 cars have distinct race abilities, countdown and cooldown locks; parking skills stay intact', () => {
+  assert.equal(new Set(CARS.map((v) => skillFor(RACE, v.id)[0])).size, 16);
+  for (const vehicle of CARS) {
+    const s = fresh(2, RACE),
+      g = s.game,
+      c = g.cars[0];
+    c.car = s.players[0].car = vehicle.id;
+    g.wait = 1;
+    special(s, c.id);
+    assert.equal(c.cool, 0);
+    g.wait = 0;
+    special(s, c.id);
+    assert.equal(c.cool, RACE_SKILLS[vehicle.skill][2]);
+    assert.ok(c.power > 0);
+    const snapshot = structuredClone(g);
+    special(s, c.id);
+    assert.deepEqual(g, snapshot);
+    if (['dash', 'surge', 'ram', 'reverse'].includes(vehicle.skill)) assert.ok(c.vx * Math.cos(c.a) > 400);
+    if (['smoke', 'splash', 'harvest'].includes(vehicle.skill))
+      assert.equal(g.clouds.length, vehicle.skill === 'harvest' ? 2 : 1);
+    run(s, Math.ceil(c.cool * 60) + 2, { self: K.GO });
+    assert.equal(c.cool, 0);
+    assert.ok(Number.isFinite(c.x + c.y + c.a + c.progress));
+    assert.equal(skillFor(0, vehicle.id), SKILLS[vehicle.skill]);
+  }
+});
+test('Host controls lap count, bot practice, rematch, random circuit and same-room mode switch', () => {
+  const s = fresh(2);
+  home(s);
+  const host = Object.assign(Object.create(Session.prototype), { id: s.host, s, local: false, change() {} });
+  host.act('p1', 'mode', RACE);
+  assert.equal(s.mode, 0);
+  host.act(s.host, 'mode', RACE);
+  host.addBot();
+  assert.equal(s.players.length, 3);
+  assert.equal(s.laps, 3);
+  for (const n of LAP_CHOICES) {
+    host.act(s.host, 'laps', n);
+    host.act(s.host, 'laps', 4);
+    host.act('p1', 'laps', n === 2 ? 5 : 2);
+    assert.equal(s.laps, n);
+    host.act('p1', 'ready', true);
+    host.act(s.host, 'start');
+    assert.equal(s.game.laps, n);
+    const previous = s.map;
+    s.game.wait = 0;
+    s.game.time = s.game.limit;
+    step(s);
+    host.act(s.host, 'again');
+    assert.equal(s.game.laps, n);
+    assert.notEqual(s.map, previous);
+    host.act(s.host, 'stop');
+    assert.equal(s.phase, 'lobby');
+    assert.equal(s.code, '123456');
+  }
+  host.act(s.host, 'mode', 0);
+  assert.equal(s.players.length, 3);
+  host.act(s.host, 'mode', 1);
+  assert.equal(s.players.length, 2);
+});
+test('Four AI drivers can finish a full race on each circuit using normal analog steering', () => {
+  for (const map of MAPS.keys()) {
+    const s = fresh(4, RACE, map, 0, true, 391 + map);
+    s.players[0].bot = true;
+    for (let i = 0; i < 95 * 60 && s.phase === 'race'; i++) step(s);
+    assert.equal(s.phase, 'end');
+    assert.ok(s.game.cars.every((c) => c.score === 3 && c.sector === 3 * SECTORS && c.finished > 0));
+    assert.equal(s.game.results[0].id, s.game.winners[0]);
+  }
+});
+test('Holding the accelerator into the guardrail cannot steer or complete laps', () => {
+  for (const map of MAPS.keys()) {
+    const s = fresh(2, RACE, map);
+    run(s, 60 * 38, { self: K.GO });
+    const c = s.game.cars[0];
+    assert.equal(c.score, 0);
+    assert.ok(c.wall > 0);
+    const before = c.a;
+    run(s, 18, { self: K.R | K.GO });
+    assert.ok(Math.abs(c.a - before) > 0.25);
+  }
+});
+test('The leader gets a complete finish window even if they cross at the room time cap', () => {
+  const s = fresh(2, RACE);
+  const g = s.game;
+  nearFinish(s, [1]);
+  g.time = g.limit - STEP;
+  const cap = g.limit;
+  step(s);
+  assert.equal(s.phase, 'race');
+  assert.ok(g.limit > cap + FINISH_WINDOW - STEP);
+  assert.equal(g.limit, g.cars[0].finished / 1000 + FINISH_WINDOW);
 });

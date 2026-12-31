@@ -1,6 +1,7 @@
+import { TRACK_W, TRACK_H } from './circuit.mjs?v=013';
 // Phone-specific input and camera geometry. The world and the simulation stay
 // in the same units on every device, including the host of an online room.
-import { W, H, angle, clamp, dist, steeringMask } from './core.mjs?v=012';
+import { W, H, angle, clamp, dist, steeringMask } from './core.mjs?v=013';
 
 const LOCK = Math.PI / 2;
 const DEAD_ZONE = 0.045;
@@ -119,4 +120,33 @@ export function edgeMarker(view, goal, focus) {
   const fy = dy ? ((dy > 0 ? height - pad : pad) - y) / dy : Infinity;
   const factor = Math.min(fx, fy);
   return { x: x + dx * factor, y: y + dy * factor, bearing: Math.atan2(dy, dx) };
+}
+
+// Look a little ahead of the moving car, with a bounded lead on narrow
+// screens. Damp sudden impacts so that they do not jerk the entire view.
+export function raceCamera(width, height, p, car, phone, previous, dt) {
+  const scale = p
+    ? phone
+      ? clamp(Math.min(width / 600, height / 440), 0.53, 0.88)
+      : 0.87
+    : Math.min(width / TRACK_W, height / TRACK_H);
+  const w = width / scale,
+    h = height / scale;
+  if (!p) return { x: (TRACK_W - w) / 2, y: (TRACK_H - h) / 2, w, h, scale };
+  const tx = p.x + clamp(car.vx * 0.38, -w * 0.23, w * 0.23);
+  const ty = p.y + clamp(car.vy * 0.38, -h * 0.23, h * 0.23);
+  const smooth = previous?.id === car.id && Math.hypot(tx - previous.cx, ty - previous.cy) < 275;
+  const blend = 1 - Math.exp(-10 * dt);
+  const cx = smooth ? previous.cx + (tx - previous.cx) * blend : tx;
+  const cy = smooth ? previous.cy + (ty - previous.cy) * blend : ty;
+  return {
+    x: clamp(cx - w / 2, 0, TRACK_W - w),
+    y: clamp(cy - h / 2, 0, TRACK_H - h),
+    w,
+    h,
+    scale,
+    id: car.id,
+    cx,
+    cy,
+  };
 }

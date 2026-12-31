@@ -1565,3 +1565,112 @@ kbd {
     display: none;
   }
 }
+
+/* Racing shares the room, garage, results and driving controls. */
+#modeBtns button {
+  padding-inline: 2px;
+  font-size: clamp(13px, 3.4vw, 15px);
+  white-space: nowrap;
+}
+#modeBtns [data-v='3'].selected {
+  color: #182338;
+  background: #ffd253;
+  border-color: #d49b23;
+}
+#lobby.circuit #mini {
+  object-fit: contain;
+  background: #132238;
+}
+#lobby.circuit #mapText {
+  padding-block: 22px 6px;
+}
+#raceAbility {
+  font-size: 13px;
+  border-radius: 8px;
+  background: #f5e5ac;
+  color: #514020;
+  line-height: 1.45;
+  padding: 6px 9px;
+}
+.tiles .skillDetail {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: #435361;
+}
+#race.circuit #viewToggle {
+  display: inline-flex;
+}
+#race.circuit #timer,
+#race.circuit #goal,
+#race.circuit #score {
+  font-variant-numeric: tabular-nums;
+}
+@media (min-width: 701px) and (pointer: fine) {
+  #race.circuit #viewToggle {
+    width: 68px;
+    color: var(--teal);
+  }
+}
+@media (max-width: 355px) {
+  #modeBtns {
+    gap: 3px;
+  }
+  #modeBtns button {
+    font-size: 12px;
+  }
+}
+/* Keep the rematch controls and finish times together on short screens. */
+body[data-page='end'] footer {
+  display: none;
+}
+#end.circuit .record b {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+@media (max-height: 840px) {
+  #end.circuit .record {
+    padding-block: 5px;
+  }
+  #end.circuit #verdict {
+    padding-block: 6px 1px;
+  }
+  #end.circuit #resultMode {
+    padding-block: 2px 5px;
+  }
+  #end.circuit .result .row {
+    margin-block: 8px 12px;
+  }
+}
+@media (max-height: 700px) and (orientation: portrait) {
+  #end.circuit .record {
+    padding-block: 3px;
+  }
+  #end.circuit .strip {
+    padding-block: 5px;
+  }
+  #end.circuit #verdict {
+    font-size: 1.1rem;
+  }
+  #end.circuit #review {
+    padding: 6px;
+  }
+}
+@media (max-height: 395px) and (orientation: landscape) {
+  #end.circuit .strip {
+    display: none;
+  }
+  #end.circuit #verdict {
+    padding-block: 3px 0;
+  }
+  #end.circuit .record {
+    padding-block: 2px;
+  }
+  #end.circuit .result .row {
+    margin-block: 4px 7px;
+  }
+  #end.circuit.screen {
+    width: min(96vw, 790px, calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right) - 8px));
+    padding-bottom: max(6px, env(safe-area-inset-bottom));
+  }
+}

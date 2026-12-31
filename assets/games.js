@@ -96,11 +96,11 @@ window.SANMAO_GAMES = Object.freeze([
     id: 'parking-party',
     name: '這格我的！',
     category: '停車派對・單人練習與 2～4 人連線',
-    summary: '超跑衝第一，破卡車來卡位！開房搶車位、比停車技術，或跟好友合作闖關。',
+    summary: '超跑衝第一，破卡車來卡位！開房搶車位、比停車技術、合作闖關，或上賽道拚競速！',
     image: 'assets/parking-party-sanmao-cover-v1.webp',
     imageAlt: '猴三毛開著紅色跑車，和老貨車一起搶車位',
     status: 'beta',
-    url: 'https://yiq1796.github.io/game-center/parking-party/?v=012'
+    url: 'https://yiq1796.github.io/game-center/parking-party/?v=013'
   })
 ]);
 

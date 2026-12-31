@@ -1,6 +1,10 @@
+import { RACE, LAP_CHOICES } from './circuit.mjs?v=013';
 import { nonce, seatId, Wire } from './wire.mjs';
 import {
   ROOM_VERSION,
+  allowsBots,
+  MODES,
+  RULES,
   KEY_MASK,
   INPUT_MASK,
   seat,
@@ -12,7 +16,7 @@ import {
   resetCar,
   CARS,
   MAPS,
-} from './core.mjs?v=012';
+} from './core.mjs?v=013';
 
 const slot = 'parking-party:v1:resume';
 const clean = (v, n = 10) =>
@@ -98,7 +102,7 @@ export class Session {
       const data = JSON.parse(sessionStorage.getItem(slot));
       if (
         !data ||
-        data.build !== ROOM_VERSION ||
+        (data.build !== ROOM_VERSION && !(data.build === 'PP-0.1.1' && data.s.mode < RACE)) ||
         Date.now() - data.at > 240000 ||
         (invite && invite !== data.s.code)
       )
@@ -107,6 +111,7 @@ export class Session {
       this.key = data.key;
       this.id = await seatId(data.key);
       this.s = data.s;
+      this.s.laps ??= 3;
       this.code = this.s.code;
       this.local = !this.code;
       if (!this.me) throw Error();
@@ -262,6 +267,9 @@ export class Session {
           /^(?:[a-f0-9]{20}|bot[0-3])$/.test(p.id) &&
           [p.wins, p.hits, p.bill].every(Number.isFinite)
       ) ||
+      !Number.isInteger(s.mode) ||
+      !MODES[s.mode] ||
+      (s.mode === RACE && !LAP_CHOICES.includes(s.laps)) ||
       !Number.isInteger(s.map) ||
       !MAPS[s.map] ||
       !Number.isInteger(s.layout) ||
@@ -286,6 +294,15 @@ export class Session {
         !g.lives ||
         g.checks.length !== 2 ||
         g.cars.length > 4 ||
+        (s.mode === RACE &&
+          (g.laps !== s.laps ||
+            g.cars.length !== s.players.length ||
+            !g.cars.every(
+              (c, i) =>
+                c.id === s.players[i].id &&
+                [c.progress, c.score, c.sector, c.bestLap, c.lapStart].every(Number.isFinite) &&
+                (c.finished === null || Number.isFinite(c.finished))
+            ))) ||
         !g.cars.every(
           (c) =>
             s.players.some((p) => p.id === c.id && c.car === p.car) && [c.x, c.y, c.a].every(Number.isFinite)
@@ -369,7 +386,7 @@ export class Session {
   }
   addBot() {
     const s = this.s;
-    if (!this.owns || s.mode !== 0 || s.players.length >= 4 || s.phase !== 'lobby') return;
+    if (!this.owns || !allowsBots(s.mode) || s.players.length >= 4 || s.phase !== 'lobby') return;
     const n = [0, 1, 2, 3].find((i) => !s.players.some((p) => p.id === 'bot' + i));
     s.players.push(seat('bot' + n, '電腦' + profiles[n], [9, 5, 3, 10][n], true));
     this.change();
@@ -421,20 +438,22 @@ export class Session {
       this.remove(v);
       return;
     } else if (
-      ['map', 'rule', 'mode'].includes(kind) &&
       Number.isInteger(v) &&
       v >= 0 &&
-      v < (kind === 'map' ? 8 : 3)
+      ((kind === 'map' && v < MAPS.length) ||
+        (kind === 'mode' && v < MODES.length) ||
+        (kind === 'rule' && v < RULES.length) ||
+        (kind === 'laps' && s.mode === RACE && LAP_CHOICES.includes(v)))
     ) {
       if (s[kind] === v) return;
-      if (kind === 'mode' && this.local && v !== 0) {
+      if (kind === 'mode' && this.local && !allowsBots(v)) {
         // Practice has no room number. Enable invites in place for human-only modes.
         this.local = false;
         this.code = s.code = code();
         this.connect();
       }
       s[kind] = v;
-      if (s.mode) s.players = s.players.filter((p) => !p.bot);
+      if (!allowsBots(s.mode)) s.players = s.players.filter((p) => !p.bot);
       for (const q of s.players) q.ready = q.bot;
     } else return;
     this.change();
