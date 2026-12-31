@@ -1,5 +1,6 @@
-import { paint, rect, dot, path, line, grad } from './drawing.mjs?v=014';
-import { rideProfile, rideTop } from './rides.mjs?v=014';
+import { paint, rect, dot, path, line, grad } from './drawing.mjs?v=015';
+import { rideProfile, rideTop } from './rides.mjs?v=015';
+import { drawRunner } from './runner.mjs?v=015';
 import {
   RACE,
   TRACK_SCALE,
@@ -11,7 +12,7 @@ import {
   onGravel,
   roadPoint,
   formatTime,
-} from './circuit.mjs?v=014';
+} from './circuit.mjs?v=015';
 import {
   CARS,
   MAPS,
@@ -28,8 +29,8 @@ import {
   inside,
   dist,
   fits,
-} from './core.mjs?v=014';
-import { edgeMarker } from './mobile.mjs?v=014';
+} from './core.mjs?v=015';
+import { edgeMarker } from './mobile.mjs?v=015';
 const dark = '#101b2b',
   cream = '#fff8da',
   pi = Math.PI;
@@ -1071,6 +1072,16 @@ export function scene(c, s, me, t, chat, positions, following) {
     if (racing && !following) {
       dot(c, 0, 0, a.id === me ? 46 : 39, color(a.id) + 'bb', a.id === me ? '#ffffff' : dark, 6);
     }
+    if (v.runner) {
+      if (racing && following) dot(c, 0, 0, 31, null, color(a.id), a.id === me ? 3 : 2);
+      drawRunner(c, a, p.a, t, p.poseAge);
+      if (a.id === me && !a.hold) {
+        c.rotate(p.a + pi / 2);
+        path(c, 'M-7 -34L0 -43L7 -34Z', '#fff8cf', dark, 1.8);
+      }
+      c.restore();
+      continue;
+    }
     c.rotate(p.a + pi / 2);
     if (a.gravel && Math.hypot(a.vx, a.vy) > 144) c.translate(Math.sin(t * 39) * 1.8, 2 * Math.sin(t * 48));
     if (racing) {
@@ -1136,13 +1147,17 @@ export function scene(c, s, me, t, chat, positions, following) {
       saying = talk?.until > performance.now();
     let caption = saying
       ? talk.text
-      : a.locked
-        ? '已停妥'
-        : !player.online
-          ? '重連中'
-          : following && a.id === me
-            ? '你'
-            : (a.id === me ? '你 · ' : '') + player.name;
+      : CARS[a.car].runner && a.hold > 0 && a.id === me
+        ? a.locked
+          ? '已佔位'
+          : '躺平中'
+        : a.locked
+          ? '已停妥'
+          : !player.online
+            ? '重連中'
+            : following && a.id === me
+              ? '你'
+              : (a.id === me ? '你 · ' : '') + player.name;
     if (following && !saying && [...caption].length > 5) caption = [...caption].slice(0, 4).join('') + '…';
     const label = clamp([...caption].length * 17 + 22, 50, 181);
     const x = clamp(p.x, label / 2 + 5, (racing ? TRACK_W : W) - label / 2 - 5);
@@ -1156,6 +1171,10 @@ export function scene(c, s, me, t, chat, positions, following) {
         g.cars.some((other) => {
           if (other === a) return false;
           const at = positions.get(other.id) || other;
+          if (other.id === me && CARS[other.car].runner) {
+            const nameY = at.y > 92 ? at.y - 60 : at.y + 60;
+            if (Math.abs(at.x - x) < label / 2 + 42 && Math.abs(nameY - cy) < 39) return true;
+          }
           return Math.abs(at.x - x) < label / 2 + 40 && Math.abs(at.y - cy) < 56;
         });
       if (obstructs(y)) {
@@ -1175,8 +1194,14 @@ export function scene(c, s, me, t, chat, positions, following) {
   if (driver) {
     const close = g.targets.find((b) => (!b.owner || b.owner === me) && inside(driver, b, 2));
     if (close && !fits(driver, close) && !(s.mode === 1 && g.passed < 2)) {
-      const note =
-        Math.hypot(driver.vx, driver.vy) >= 31
+      const fast = Math.hypot(driver.vx, driver.vy) >= 31;
+      const note = CARS[driver.car].runner
+        ? driver.power
+          ? '芭蕾迴旋！'
+          : fast
+            ? '放開快跑'
+            : '往格內靠'
+        : fast
           ? '踩煞車'
           : Math.abs(Math.sin(driver.a - close.a)) >= 0.48
             ? '對正車身'

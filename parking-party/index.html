@@ -6,15 +6,15 @@
     <meta name="theme-color" content="#162436" />
     <meta
       name="description"
-      content="這格我的！20 款載具、8 座停車場、8 條賽道。跟朋友搶車位、輪流挑戰停車、合作開機關、跑圈競速，也能找電腦陪練。"
+      content="這格我的！20 款載具＋徒步選手、8 座停車場、8 條賽道。跟朋友搶車位、輪流挑戰停車、合作開機關、跑圈競速，也能找電腦陪練。"
     />
     <title>這格我的！｜好友停車派對</title>
-    <link rel="stylesheet" href="style.css?v=014" />
+    <link rel="stylesheet" href="style.css?v=015" />
   </head>
   <body data-page="entry">
     <canvas id="asphalt" aria-hidden="true"></canvas>
     <header>
-      <a class="back" href="../?v=205#games" aria-label="回到遊戲中心"><i data-icon="left"></i>遊戲中心</a>
+      <a class="back" href="../?v=206#games" aria-label="回到遊戲中心"><i data-icon="left"></i>遊戲中心</a>
       <div class="utilities">
         <button data-do="help" aria-label="玩法說明" title="玩法說明"><i data-icon="help"></i></button>
         <button data-do="audio" aria-label="聲音設定" title="聲音設定"><i data-icon="sound"></i></button>
@@ -108,30 +108,13 @@
         <div id="score"></div>
       </div>
       <div id="control">
-        <div id="wheel" role="slider" aria-label="方向盤，轉動外圈或在中央左右滑動，放開回正" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0" tabindex="0">
-          <svg viewBox="0 0 160 160" fill="none" aria-hidden="true">
-            <defs>
-              <linearGradient id="rim" x2="0" y2="1">
-                <stop stop-color="#516982"/><stop offset=".56" stop-color="#24394e"/><stop offset="1" stop-color="#18283b"/>
-              </linearGradient>
-              <linearGradient id="spoke" x2="0" y2="1">
-                <stop stop-color="#d6e5ed"/><stop offset=".5" stop-color="#90acbc"/><stop offset="1" stop-color="#57738c"/>
-              </linearGradient>
-            </defs>
-            <circle cx="80" cy="80" r="66" fill="#101c2c" stroke="#081220" stroke-width="26"/>
-            <circle cx="80" cy="80" r="66" stroke="#90acc3" stroke-width="21"/>
-            <circle cx="80" cy="80" r="66" stroke="url(#rim)" stroke-width="17"/>
-            <path d="M24 55Q80 71 136 55L141 78Q94 81 90 109L90 140H70V109Q66 81 19 78Z" fill="url(#spoke)" stroke="#0a1b30" stroke-width="3"/>
-            <path d="M21 58L50 67M139 58L110 67M80 115V138" stroke="#2a4056" stroke-width="7" stroke-linecap="round"/>
-            <path d="M27 41A66 66 0 0 0 25 117M133 41A66 66 0 0 1 135 117" stroke="#0c1828" stroke-width="20" stroke-linecap="round"/>
-            <path d="M27 41A66 66 0 0 0 25 117M133 41A66 66 0 0 1 135 117" stroke="#344b63" stroke-width="15" stroke-linecap="round"/>
-            <path d="M27 41A66 66 0 0 0 25 117M133 41A66 66 0 0 1 135 117" stroke="#162c42" stroke-width="10" stroke-dasharray="3 6"/>
-            <circle cx="80" cy="80" r="29" fill="#0b1829" stroke="#0b1829" stroke-width="4"/>
-            <circle cx="80" cy="80" r="26" fill="url(#rim)" stroke="#8ca4b7" stroke-width="2"/>
-            <circle cx="80" cy="80" r="17" fill="#15283d" stroke="#647f92" stroke-width="1.5"/>
-            <path d="M72 86L77 74M78 86L83 74M84 86L89 74" stroke="#ffcf46" stroke-width="3.5" stroke-linecap="round"/>
-            <path d="M73 4Q80 2 87 4L85 25H75Z" fill="#ffcf46" stroke="#ffe7a1" stroke-width="1.5"/>
-          </svg>
+        <div id="directions" role="group" aria-label="方向鍵">
+          <button type="button" data-key="1" aria-label="左轉">
+            <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M21 5L10 16L21 27"/></svg>
+          </button>
+          <button type="button" data-key="2" aria-label="右轉">
+            <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M11 5L22 16L11 27"/></svg>
+          </button>
         </div>
         <button id="mapView" data-do="view" aria-label="切換全場與跟車視角">
           <canvas id="radar" width="280" height="155" aria-hidden="true"></canvas>
@@ -171,7 +154,7 @@
       </div>
       <div id="dialogBody"></div>
     </dialog>
-    <footer><span>20 款載具 · 8 座停車場 · 8 條賽道</span><span>PP-0.1.4</span></footer>
-    <script type="module" src="app.mjs?v=014"></script>
+    <footer><span>20 款載具＋徒步選手 · 8 座停車場 · 8 條賽道</span><span>PP-0.1.5</span></footer>
+    <script type="module" src="app.mjs?v=015"></script>
   </body>
 </html>

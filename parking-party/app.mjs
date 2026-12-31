@@ -8,7 +8,7 @@ import {
   standings,
   positionOf,
   formatTime,
-} from './circuit.mjs?v=014';
+} from './circuit.mjs?v=015';
 import {
   CARS,
   COLORS,
@@ -32,8 +32,8 @@ import {
   dist,
   canStart,
   nextMap,
-} from './core.mjs?v=014';
-import { bindWheel, camera, raceCamera, waypoint } from './mobile.mjs?v=014';
+} from './core.mjs?v=015';
+import { directionAt, camera, raceCamera, waypoint } from './mobile.mjs?v=015';
 import {
   backdrop,
   showroom,
@@ -45,8 +45,8 @@ import {
   drawMarker,
   coursePreview,
   instruments,
-} from './art.mjs?v=014';
-import { Session } from './session.mjs?v=014';
+} from './art.mjs?v=015';
+import { Session } from './session.mjs?v=015';
 
 const $ = (id) => document.getElementById(id),
   qa = (q) => [...document.querySelectorAll(q)];
@@ -203,7 +203,7 @@ function speak(id, words) {
   const p = session.s?.players.find((p) => p.id === id);
   if (!p) return;
   const horn = words === '!horn',
-    line = horn ? '叭叭！' : words;
+    line = horn ? (CARS[p.car].runner ? '嗶嗶！' : '叭叭！') : words;
   if (silent && id !== session.id) return;
   talk.set(id, { text: line, until: performance.now() + 2400 });
   if (!session.s?.game?.cars.some((c) => c.id === id) || session.s.phase !== 'race')
@@ -219,6 +219,7 @@ function speak(id, words) {
     if (soundId === 'kick') return beep(840, 0.22, 'triangle', 370, 0.16);
     if (soundId === 'bargain') return beep(992, 0.12, 'square', 1018, 0.11);
     if (soundId === 'spin') return beep(213, 0.33, 'triangle', 712, 0.21);
+    if (soundId === 'ballet') return beep(1350, 0.24, 'sine', 1950, 0.11);
     const f = [315, 384, 250, 195, 472, 548, 434, 370, 245, 217, 169, 290, 298, 358, 184, 128][p.car];
     beep(f, 0.3, 'sawtooth', f * 0.93, 0.21);
     beep(f * 1.27, 0.34, 'square', f * 1.22, 0.11);
@@ -233,6 +234,19 @@ function setCar(id) {
   $('spec').textContent = v.type + '　·　' + SKILLS[v.skill][0];
   if (session.s?.phase === 'lobby') session.command('car', myCar);
 }
+function setControlLabels(runner) {
+  // Keep the same button nodes so pointer capture and keyboard bindings survive rematches.
+  const pad = $('control');
+  pad.querySelector('[data-key="4"]').textContent = runner ? '快跑' : '油門';
+  pad.querySelector('[data-key="8"]').innerHTML = runner ? '後退' : '煞車<small>倒車</small>';
+  pad.querySelector('[data-key="16"]').textContent = runner ? '急停' : '手煞車';
+  const horn = runner ? '口哨' : '喇叭';
+  pad.querySelector('[data-do="horn"]').innerHTML = '<i>' + icon('horn') + '</i>' + horn;
+  $('keyboard').querySelector('[data-do="horn"]').innerHTML = '<kbd>H</kbd> ' + horn;
+  const [move, brake] = $('keyboard').querySelectorAll('span');
+  move.innerHTML = '<kbd>W A S D</kbd> 或方向鍵' + (runner ? '跑步' : '駕駛');
+  brake.innerHTML = '<kbd>空白</kbd> ' + (runner ? '急停' : '手煞車');
+}
 function show(page) {
   if (document.body.dataset.page === page && lastScreen) return;
   lastScreen = page;
@@ -243,6 +257,7 @@ function show(page) {
   clearControls();
   positions.clear();
   if (page === 'race') {
+    setControlLabels(CARS[session.me.car].runner);
     lastRadar = -Infinity;
     raceCenter = null;
     const racing = session.s.mode === RACE;
@@ -264,7 +279,7 @@ function exitScreen() {
   talk.clear();
   show('entry');
   invitation = '';
-  history.replaceState(null, '', location.pathname + '?v=014');
+  history.replaceState(null, '', location.pathname + '?v=015');
 }
 function hide() {
   activeDialog = '';
@@ -301,8 +316,12 @@ function showJoin(v = invitation) {
   $('roomInput').focus();
 }
 // Keep permanent numeric IDs for saved cars and network seats. Only the
-// presentation order changes when the four novelty rides are featured.
-const garageOrder = [...CARS.filter((v) => v.ride), ...CARS.filter((v) => !v.ride)];
+// presentation order changes when the newest character is featured.
+const garageOrder = [
+  ...CARS.filter((v) => v.runner),
+  ...CARS.filter((v) => v.ride && !v.runner),
+  ...CARS.filter((v) => !v.ride),
+];
 function paintGarage() {
   for (const el of qa('.tiles [data-do="pick"] canvas'))
     preview(el, Number(el.parentElement.dataset.v), -0.94);
@@ -311,7 +330,8 @@ function showGarage() {
   const mode = session.s?.mode;
   const cards = garageOrder.map((v) => {
     const [name, help, cool] = skillFor(mode, v.id);
-    const desc = v.ride || mode === RACE ? '<small class="skillDetail">' + help + '</small>' : '';
+    const detail = v.runner && mode !== RACE ? '入格躺平，轉圈撞車' : help;
+    const desc = v.ride || mode === RACE ? '<small class="skillDetail">' + detail + '</small>' : '';
     return (
       '<button data-do="pick" data-v="' +
       v.id +
@@ -479,8 +499,17 @@ function lobby(s) {
     '</small>';
   $('explain').textContent = instructions(s);
   const skill = skillFor(s.mode, session.me.car);
-  $('raceAbility').hidden = !racing;
-  $('raceAbility').textContent = skill[0] + ' · 冷卻 ' + skill[2] + ' 秒　' + skill[1];
+  const runner = CARS[session.me.car].runner;
+  $('raceAbility').hidden = !racing && !runner;
+  $('raceAbility').textContent =
+    !racing && runner
+      ? '跑進亮格後放開快跑，自動躺平 1.5 秒。' +
+        (s.mode === 2
+          ? '迴旋不會撞到隊友。'
+          : s.mode === 1
+            ? '不用對正方向。'
+            : '芭蕾迴旋可撞開對手，佔位會重新計時。')
+      : skill[0] + ' · 冷卻 ' + skill[2] + ' 秒　' + skill[1];
   mapThumb($('mini'), s);
   const ready = canStart(s);
   $('launch').textContent = own
@@ -623,12 +652,27 @@ function openAudio() {
   };
 }
 function help() {
-  const skill = skillFor(session.s?.mode, myCar);
+  const car = session.me?.car ?? myCar;
+  const skill = skillFor(session.s?.mode, car);
+  const runner = CARS[car].runner;
+  const guide =
+    '<p><b>徒步佔位王</b><br>按住快跑（W 或 ↑），用左右鍵轉向。跑進亮格後放開快跑，或按急停（空白鍵），停下就會自動躺平。躺滿 1.5 秒才算佔到，按快跑就能起身。按芭蕾迴旋（E）轉一圈撞開對手，佔位會重新計時。合作時不撞隊友，能推開故障車。競速時邊跑邊轉。</p>';
   modal(
     'help',
-    '開車小抄',
-    '<p><b>競速賽</b><br>跟著路面箭頭跑完指定圈數，越過黑白方格旗衝線。看到橘色急彎提示就收油，出彎再加速。砂石路段記得減速，否則容易甩尾。每輛車都有競速技能。卡住可按 R 或從選單重置車身，保留原本進度。</p><p><b>怎麼停車？</b><br>整台車進入亮起的格子，對齊長邊，車頭朝哪邊都行。按住手煞車停穩 1.5 秒。</p><p><b>電腦</b><br>方向鍵或 WASD 駕駛。往後按住會倒車。空白鍵手煞車，E 放技能，H 按喇叭，R 重置。</p><p><b>手機</b><br>左手轉動方向盤外圈，或在盤心左右滑動。轉得越多彎度越大，放開回正。右手踩油門，長按煞車可倒車。</p><p><b>跟車視角</b><br>競速時看路面箭頭和小地圖預判彎道，停車時跟著黃色指標找目標。點「全場」看整張地圖，點「跟車」回到車旁。</p><p><b>' +
-      CARS[myCar].name +
+    runner ? '徒步小抄' : '開車小抄',
+    (runner
+      ? guide
+      : '<p><b>怎麼停車？</b><br>整台車進入亮起的格子，對齊長邊，車頭朝哪邊都行。按住手煞車停穩 1.5 秒。</p>') +
+      '<p><b>手機</b><br>左手按住左、右方向鍵，放開停止轉向，也能在兩鍵間滑動換邊。右手可同時按' +
+      (runner ? '快跑、後退或急停。' : '油門、煞車或手煞車。長按煞車可倒車。') +
+      '</p><p><b>電腦</b><br>方向鍵或 WASD 移動，空白鍵' +
+      (runner ? '急停' : '手煞車') +
+      '，E 放技能，H ' +
+      (runner ? '吹口哨' : '按喇叭') +
+      '，R 重置。</p>' +
+      '<p><b>競速賽</b><br>跟著路面箭頭跑完指定圈數，越過黑白方格旗衝線。看到橘色急彎提示就減速，出彎再加速。砂石路段記得減速，否則容易打滑。卡住可按 R 或從選單重置位置，保留原本進度。</p>' +
+      '<p><b>跟車視角</b><br>競速時看路面箭頭和小地圖預判彎道，停車時跟著黃色指標找目標。點「全場」看整張地圖，點「跟車」回到自己身旁。</p><p><b>' +
+      CARS[car].name +
       ' · ' +
       skill[0] +
       '</b><br>' +
@@ -639,16 +683,27 @@ function help() {
   );
 }
 function interaction() {
-  const phrases =
-    session.s?.mode === RACE
+  const runner = CARS[session.me?.car ?? myCar].runner;
+  const phrases = runner
+    ? [
+        '我用兩隻腳！',
+        '借過一下！',
+        '轉一圈囉！',
+        '下班用跑的！',
+        session.s?.mode === RACE ? '終點見！' : '這格我先躺！',
+        '漂亮！',
+      ]
+    : session.s?.mode === RACE
       ? ['終點見！', '借過一下！', '彎道見真章！', '快追上了！', '別吃我的尾氣！', '超得漂亮！']
       : ['這格我的！', '駕照雞腿換的？', '撞得起嗎？', '讓我一下！', '我來壓機關', '漂亮！'];
   modal(
     'talk',
-    '車窗喊話',
+    runner ? '跑道喊話' : '車窗喊話',
     '<div class="talkBtns">' +
       phrases.map((t) => '<button class="plain" data-do="say">' + t + '</button>').join('') +
-      '</div><div class="field"><input aria-label="自訂短句" id="words" autocomplete="off" placeholder="自訂短句，最多 22 字" maxlength="22"></div><button class="primary" data-do="send">送出短句</button><button class="plain" data-do="horn">按喇叭</button><button data-do="audio">聲音及靜音設定</button>'
+      '</div><div class="field"><input aria-label="自訂短句" id="words" autocomplete="off" placeholder="自訂短句，最多 22 字" maxlength="22"></div><button class="primary" data-do="send">送出短句</button><button class="plain" data-do="horn">' +
+      (runner ? '吹口哨' : '按喇叭') +
+      '</button><button data-do="audio">聲音及靜音設定</button>'
   );
 }
 function menu() {
@@ -659,7 +714,7 @@ function menu() {
       instructions(session.s) +
       '</p><p>' +
       esc($('net').textContent) +
-      '</p><button class="primary" data-do="close">回到賽場</button><button class="plain" data-do="resetCar">車輛卡住？重置位置</button><div class="row"><button class="plain" data-do="help">操作</button><button class="plain" data-do="audio">音量</button><button class="plain" data-do="full">全螢幕</button></div>' +
+      '</p><button class="primary" data-do="close">回到賽場</button><button class="plain" data-do="resetCar">卡住了？重置位置</button><div class="row"><button class="plain" data-do="help">操作</button><button class="plain" data-do="audio">音量</button><button class="plain" data-do="full">全螢幕</button></div>' +
       (session.owns ? '<button class="plain" data-do="stop">中止本局，回到房間</button>' : '') +
       '<button data-do="leave">離開房間</button>'
   );
@@ -703,7 +758,7 @@ async function handle(action, btn) {
     }
     case 'invite': {
       const url = new URL(location.href);
-      url.search = '?v=014&room=' + s.code;
+      url.search = '?v=015&room=' + s.code;
       url.hash = '';
       try {
         await navigator.clipboard.writeText(url.href);
@@ -849,26 +904,19 @@ const keys = {
   KeyD: K.R,
   Space: K.BRAKE,
 };
-let wheelMask = 0;
-const pedals = qa('[data-key]');
-const resetWheel = bindWheel($('wheel'), (value) => {
-  if (wheelMask === value) return;
-  wheelMask = value;
-  updateControls();
-});
+const driveButtons = qa('#control [data-key]');
+const directions = $('directions');
 function updateControls() {
   let mask = 0;
   for (const key of held) mask |= keys[key];
   for (const n of fingers.values()) mask |= n;
-  if (wheelMask) mask = (mask & ~(K.L | K.R)) | wheelMask;
-  for (const el of pedals) el.classList.toggle('down', !!(mask & Number(el.dataset.key)));
+  for (const el of driveButtons) el.classList.toggle('down', !!(mask & Number(el.dataset.key)));
   if (mask !== session.pressed) session.keys(mask);
 }
 function clearControls() {
   hushEngine();
   held.clear();
   fingers.clear();
-  resetWheel();
   updateControls();
 }
 window.addEventListener('blur', clearControls);
@@ -905,13 +953,23 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => {
   if (held.delete(e.code)) updateControls();
 });
-for (const el of pedals) {
+for (const el of driveButtons) {
   el.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
     e.preventDefault();
     el.setPointerCapture(e.pointerId);
     fingers.set(e.pointerId, +el.dataset.key);
     updateControls();
   });
+  if (directions.contains(el)) {
+    el.addEventListener('pointermove', (e) => {
+      if (!fingers.has(e.pointerId)) return;
+      const turn = directionAt(directions.getBoundingClientRect(), e.clientX, e.clientY);
+      if (fingers.get(e.pointerId) === turn) return;
+      fingers.set(e.pointerId, turn);
+      updateControls();
+    });
+  }
   for (const type of ['pointercancel', 'lostpointercapture', 'pointerup'])
     el.addEventListener(type, (e) => {
       fingers.delete(e.pointerId);
@@ -1031,6 +1089,12 @@ function hud(s, t) {
       goal =
         (a ? '換你' : 'P' + (g.turn + 1)) +
         (g.passed < 2 ? ' · 過 ' + (g.passed + 1) + ' 號點' : ' · 停黃格 ' + (g.stops + 1) + '/' + STOPS);
+  }
+  if (a && CARS[a.car].runner) {
+    if (a.hold > 0) goal = '躺平佔位 · ' + (Math.floor(a.hold * 10) / 10).toFixed(1) + ' / 1.5 秒';
+    else if (a.power > 0) goal = '芭蕾迴旋！';
+    else if (s.mode === 0 && s.rule !== 2) goal = RULES[s.rule] + ' · 躺滿 1.5 秒';
+    else if (s.mode === 1) goal = goal.replace('換你開', '換你跑');
   }
   if (lastGoal !== objective + goal) {
     $('objective').textContent = objective;
@@ -1200,6 +1264,8 @@ function draw(t) {
       p.x += (c.x + c.vx * delay - p.x) * k;
       p.y += (c.y + c.vy * delay - p.y) * k;
       p.a += angle(c.a - p.a) * k;
+      // Smooth only the pose between host snapshots. Never predict a score or a collision.
+      if (CARS[c.car].runner) p.poseAge = g.stop || g.wait ? 0 : Math.max(0, delay);
     }
   }
   drawTrack(s, t, dt);

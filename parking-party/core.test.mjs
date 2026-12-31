@@ -20,7 +20,7 @@ import {
   positionOf,
   formatTime,
 } from './circuit.mjs';
-import { beginTurn, turnTo, camera, waypoint, edgeMarker } from './mobile.mjs';
+import { directionAt, camera, waypoint, edgeMarker } from './mobile.mjs';
 import {
   room,
   seat,
@@ -90,9 +90,9 @@ test('Start rejects single, fifth, offline, unready and AI in human-only modes',
   for (let i = 0; i < 3; i++) s.players.push(seat('b' + i, 'bot', 1, true));
   assert.equal(start(s), false);
 });
-test('20 classes fit all nine bays in either direction; speed, angle and overhang reject parking', () => {
-  assert.equal(CARS.length, 20);
-  assert.equal(new Set(CARS.map((c) => c.skill)).size, 20);
+test('21 choices fit all nine bays; runners can arrive sideways but cannot overhang', () => {
+  assert.equal(CARS.length, 21);
+  assert.equal(new Set(CARS.map((c) => c.skill)).size, 21);
   assert.equal(MAPS.length, 8);
   for (const v of CARS)
     for (const b of BAYS) {
@@ -105,13 +105,13 @@ test('20 classes fit all nine bays in either direction; speed, angle and overhan
       assert.ok(!fits(c, b));
       c.vy = 0;
       c.a += Math.PI / 2;
-      assert.ok(!fits(c, b));
+      assert.equal(fits(c, b), v.runner);
       park(c, b);
       c.y += b.h / 2 - 1;
       assert.ok(!fits(c, b));
     }
 });
-test('Hand brake, reverse, steering, all 20 skills and cooldowns', () => {
+test('Hand brake, reverse, steering, all 21 skills and cooldowns', () => {
   for (const v of CARS) {
     const s = fresh(),
       c = s.game.cars[0];
@@ -432,18 +432,17 @@ test('An elimination timeout tie can only award drivers in the final heat', () =
   assert.equal(s.phase, 'end');
   assert.deepEqual(g.winners, ['self']);
 });
-test('Wheel travel is continuous across the angle wrap, clamps, and tolerates thumb jitter', () => {
-  const right = beginTurn(0, -1);
-  assert.equal(turnTo(right, 0.02, -1), 0);
-  assert.ok(Math.abs(turnTo(right, 0.7, -0.7) - 0.5) < 0.04);
-  assert.equal(turnTo(right, 1, 0.5), 1);
-  assert.ok(turnTo(right, 1, 0.2) < 1);
-  const wrap = beginTurn(-1, 0.1);
-  const travel = turnTo(wrap, -1, -0.1);
-  assert.ok(travel > 0 && travel < 0.13);
-  const slide = beginTurn(0, 0);
-  assert.equal(turnTo(slide, -0.85, 0), -1);
-  assert.equal(turnTo(slide, -0.03, 0.2), 0);
+test('Digital left and right pads switch at the midpoint and release beyond the thumb area', () => {
+  const area = { left: 30, right: 208, top: 555, bottom: 635 };
+  assert.equal(directionAt(area, 41, 620), K.L);
+  assert.equal(directionAt(area, 118, 588), K.L);
+  assert.equal(directionAt(area, 120, 590), K.R);
+  assert.equal(directionAt(area, 211, 641), K.R);
+  assert.equal(directionAt(area, 235, 584), 0);
+  assert.equal(directionAt(area, 84, 483), 0);
+  assert.equal(steeringAmount(K.L | K.GO), -1);
+  assert.equal(steeringAmount(K.R | K.BRAKE), 1);
+  assert.equal(steeringAmount(K.L | K.R | K.GO), 0);
 });
 test('Analog steering coexists with pedals, legacy keyboards, and reversed steering in reverse', () => {
   assert.equal(steeringMask(0), 0);
@@ -665,8 +664,8 @@ test('Checkered flag starts a grace period. Idle rooms expire without a fabricat
   assert.equal(idle.phase, 'end');
   assert.deepEqual(idle.game.winners, []);
 });
-test('All 20 vehicles have distinct race abilities, countdown and cooldown locks; parking skills stay intact', () => {
-  assert.equal(new Set(CARS.map((v) => skillFor(RACE, v.id)[0])).size, 20);
+test('All 21 choices have distinct race abilities, countdown and cooldown locks; parking skills stay intact', () => {
+  assert.equal(new Set(CARS.map((v) => skillFor(RACE, v.id)[0])).size, 21);
   for (const vehicle of CARS) {
     const s = fresh(2, RACE),
       g = s.game,
@@ -867,4 +866,167 @@ test('All four novelty rides can finish the mountain switchbacks and the rooftop
     assert.equal(s.phase, 'end');
     assert.ok(s.game.cars.every((c) => c.finished && c.score === s.game.laps));
   }
+});
+
+function withRunner(s) {
+  const c = s.game.cars[0];
+  c.car = s.players[0].car = CARS.find((v) => v.runner).id;
+  return c;
+}
+
+test('A runner stops sideways, lies along the bay, gets up on input and scores after a fresh hold', () => {
+  const s = fresh(2, 0, 2);
+  const g = s.game,
+    runner = withRunner(s);
+  const b = BAYS[0];
+  g.targets = [{ ...b }];
+  park(runner, b);
+  runner.a = Math.PI / 2;
+  run(s, 65);
+  assert.equal(runner.restAngle, b.a);
+  assert.ok(runner.hold > 1);
+  step(s, { self: K.GO });
+  assert.equal(runner.hold, 0);
+  assert.ok(runner.vy > 0);
+  run(s, 89, { self: K.BRAKE });
+  assert.equal(runner.score, 0);
+  step(s);
+  assert.equal(runner.score, 1);
+  assert.ok(g.message.includes('躺贏'));
+  run(s, 70);
+  assert.equal(runner.hold, 0);
+  assert.ok(!g.stop);
+  assert.equal(runner.a, Math.PI / 2);
+});
+
+test('A truck can dislodge a resting runner before the bay is awarded', () => {
+  const s = fresh(2, 0, 2),
+    g = s.game,
+    runner = withRunner(s);
+  g.targets = [{ ...BAYS[0] }];
+  park(runner, BAYS[0]);
+  run(s, 76);
+  const truck = g.cars[1];
+  Object.assign(truck, { x: 485, y: 310, a: 0, vx: 180, vy: 0 });
+  run(s, 20, { p1: K.GO });
+  assert.equal(runner.score, 0);
+  assert.equal(runner.hold, 0);
+  assert.ok(runner.x > 600);
+  assert.ok(truck.hit > 0);
+});
+
+test('Pirouette clears parking, pushes close or incoming opponents once and respects the cooldown', () => {
+  const s = fresh(4, 0, 2),
+    g = s.game,
+    runner = withRunner(s);
+  const [, left, right, late] = g.cars;
+  g.targets = [{ ...BAYS[0] }];
+  park(runner, BAYS[0]);
+  run(s, 52);
+  assert.ok(runner.hold > 0);
+  park(left, { x: 478, y: 310 });
+  park(right, { x: 641, y: 310 });
+  park(late, { x: 560, y: 462 });
+  special(s, runner.id);
+  assert.equal(runner.hold, 0);
+  assert.equal(runner.vx, 0);
+  assert.ok(left.vx < -200 && right.vx > 200 && late.vy === 0);
+  assert.equal(runner.hit, 2);
+  run(s, 14, { self: K.GO | K.R });
+  assert.equal(runner.x, 560);
+  assert.equal(runner.a, 0);
+  assert.equal(runner.hold, 0);
+  park(late, { x: 560, y: 409 });
+  step(s);
+  assert.ok(late.vy > 200);
+  assert.equal(runner.hit, 3);
+  const restored = JSON.parse(JSON.stringify(s));
+  const copy = restored.game.cars[0];
+  special(restored, copy.id);
+  run(restored, 28);
+  assert.equal(copy.hit, 3);
+  assert.equal(copy.hold, 0);
+  assert.ok(copy.power > 0);
+  run(restored, 8);
+  assert.ok(copy.hold > 0 && !copy.power && copy.cool > 0);
+  resetCar(restored, copy.id);
+  assert.equal(copy.hold, 0);
+});
+
+test('Ballet respects locked bays, defensive shields, obstacles and the countdown', () => {
+  const s = fresh(4),
+    g = s.game,
+    runner = withRunner(s);
+  const [, shielded, locked, behind] = g.cars;
+  const pillar = barriers(s).find((b) => b.kind === 'pillar');
+  park(runner, { x: pillar.x - 55, y: pillar.y });
+  park(behind, { x: pillar.x + 55, y: pillar.y });
+  park(locked, { x: runner.x, y: runner.y + 78 });
+  park(shielded, { x: runner.x, y: runner.y - 78 });
+  shielded.car = 2;
+  shielded.power = 2;
+  locked.locked = true;
+  g.wait = 1;
+  special(s, runner.id);
+  assert.equal(runner.cool, 0);
+  g.wait = 0;
+  special(s, runner.id);
+  assert.equal(runner.hit, 0);
+  assert.ok([locked, shielded, behind].every((a) => !a.vx && !a.vy));
+});
+
+test('The runner must pass checkpoints, open the co-op gate and lie only in the assigned bay', () => {
+  const challenge = fresh(2, 1),
+    solo = withRunner(challenge),
+    goal = challenge.game.targets[0];
+  park(solo, goal);
+  run(challenge, 100);
+  assert.equal(solo.hold, 0);
+  for (const check of challenge.game.checks) {
+    park(solo, check);
+    step(challenge);
+  }
+  park(solo, goal);
+  solo.a = goal.a + Math.PI / 2;
+  run(challenge, 165);
+  assert.equal(challenge.game.stops, 1);
+  assert.equal(solo.hold, 0);
+  const team = fresh(2, 2, 1),
+    g = team.game,
+    runner = withRunner(team);
+  park(runner, g.targets[0]);
+  run(team, 31);
+  assert.equal(runner.hold, 0);
+  park(runner, { x: 478, y: 310 });
+  const friend = g.cars[1];
+  park(friend, { x: 398, y: 310 });
+  special(team, runner.id);
+  assert.ok(g.crates[0].vx > 200 && !friend.vx && !friend.vy && !runner.hit);
+  run(team, 60);
+  g.opened = true;
+  park(runner, g.targets[1]);
+  run(team, 100);
+  assert.equal(runner.hold, 0);
+  park(runner, g.targets[0]);
+  run(team, 93);
+  assert.equal(runner.locked, true);
+  special(team, runner.id);
+  assert.equal(runner.power, 0);
+  assert.ok(runner.hold >= 1.5);
+});
+test('Race pirouette keeps momentum without awarding a parking hold or affecting finishers', () => {
+  const s = fresh(3, RACE),
+    g = s.game,
+    runner = withRunner(s);
+  const [, rival, finished] = g.cars;
+  runner.vx = 200;
+  rival.x = runner.x + 89;
+  rival.y = runner.y;
+  finished.x = runner.x - 80;
+  finished.y = runner.y;
+  finished.locked = true;
+  special(s, runner.id);
+  assert.ok(rival.vx > 0 && runner.vx === 200 && finished.vx === 0);
+  assert.equal(runner.hold, 0);
+  assert.equal(runner.hit, 1);
 });

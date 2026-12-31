@@ -1,7 +1,8 @@
 // The garage shows each ride side-on so even the two narrow frames are
 // easy to identify. The game camera looks down onto the same equipment.
-import { rect, dot, path, line, grad } from './drawing.mjs?v=014';
-import { RIDES } from './core.mjs?v=014';
+import { rect, dot, path, line, grad } from './drawing.mjs?v=015';
+import { RIDES } from './core.mjs?v=015';
+import { runnerProfile } from './runner.mjs?v=015';
 const ink = '#101b2b',
   white = '#fff8dc',
   rim = '#bacfd5',
@@ -141,7 +142,7 @@ function chair(c, v, t) {
   dot(c, 37, 24, 4, '#ffa343', ink, 1.7);
   c.restore();
 }
-const profiles = { pedal: bicycle, kick: scooter, bargain: shopping, spin: chair };
+const profiles = { pedal: bicycle, kick: scooter, bargain: shopping, spin: chair, ballet: runnerProfile };
 export function rideProfile(c, v, x, y, w, h, t = 0) {
   const scale = Math.min(w / 182, h / 122);
   c.save();

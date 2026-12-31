@@ -96,11 +96,11 @@ window.SANMAO_GAMES = Object.freeze([
     id: 'parking-party',
     name: '這格我的！',
     category: '停車派對・單人練習與 2～4 人連線',
-    summary: '騎腳踏車搶車位、坐辦公椅飆髮夾彎！20 款載具任你挑，還能比停車技術、合作闖關或跑圈競速。',
+    summary: '徒步跑進車格躺平，轉一圈撞開對手！也能騎腳踏車、坐辦公椅搶車位，或挑戰 8 條賽道。',
     image: 'assets/parking-party-sanmao-cover-v1.webp',
     imageAlt: '猴三毛開著紅色跑車，和老貨車一起搶車位',
     status: 'beta',
-    url: 'https://yiq1796.github.io/game-center/parking-party/?v=014'
+    url: 'https://yiq1796.github.io/game-center/parking-party/?v=015'
   })
 ]);
 

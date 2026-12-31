@@ -1,74 +1,20 @@
-import { TRACK_W, TRACK_H } from './circuit.mjs?v=014';
+import { TRACK_W, TRACK_H } from './circuit.mjs?v=015';
 // Phone-specific input and camera geometry. The world and the simulation stay
 // in the same units on every device, including the host of an online room.
-import { W, H, angle, clamp, dist, steeringMask } from './core.mjs?v=014';
+import { W, H, K, clamp, dist } from './core.mjs?v=015';
 
-const LOCK = Math.PI / 2;
-const DEAD_ZONE = 0.045;
-
-// The rim behaves like a wheel. A thumb placed on the hub can also slide
-// sideways: angular motion near the axis would otherwise amplify tiny slips.
-export function beginTurn(x, y) {
-  return { x, y, rotation: 0, sliding: Math.hypot(x, y) < 0.56 };
-}
-export function turnTo(grip, x, y) {
-  if (Math.hypot(x, y) < 0.26) grip.sliding = true;
-  const delta = grip.sliding
-    ? ((x - grip.x) * LOCK) / 0.82
-    : angle(Math.atan2(y, x) - Math.atan2(grip.y, grip.x));
-  grip.x = x;
-  grip.y = y;
-  grip.rotation = clamp(grip.rotation + delta, -LOCK, LOCK);
-  const value = grip.rotation / LOCK;
-  if (Math.abs(value) <= DEAD_ZONE) return 0;
-  return (Math.sign(value) * (Math.abs(value) - DEAD_ZONE)) / (1 - DEAD_ZONE);
-}
-
-export function bindWheel(wheel, onTurn) {
-  let grip = null;
-  const rotor = wheel.querySelector('svg');
-  function render(value) {
-    rotor.style.transform = 'rotate(' + value * 90 + 'deg)';
-    wheel.setAttribute('aria-valuenow', Math.round(value * 100));
-    onTurn(steeringMask(value));
-  }
-  function reset() {
-    if (!grip) return;
-    const { id } = grip;
-    grip = null;
-    if (wheel.hasPointerCapture(id)) wheel.releasePointerCapture(id);
-    wheel.classList.remove('turning');
-    render(0);
-  }
-  wheel.addEventListener('pointerdown', (event) => {
-    event.preventDefault();
-    if (grip || event.button !== 0) return;
-    const bounds = wheel.getBoundingClientRect();
-    const r = bounds.width / 2;
-    const cx = bounds.left + r,
-      cy = bounds.top + r;
-    wheel.setPointerCapture(event.pointerId);
-    grip = {
-      id: event.pointerId,
-      cx,
-      cy,
-      r,
-      ...beginTurn((event.clientX - cx) / r, (event.clientY - cy) / r),
-    };
-    wheel.classList.add('turning');
-    render(0);
-  });
-  wheel.addEventListener('pointermove', (event) => {
-    if (event.pointerId !== grip?.id) return;
-    const { cx, cy, r } = grip;
-    render(turnTo(grip, (event.clientX - cx) / r, (event.clientY - cy) / r));
-  });
-  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-    wheel.addEventListener(type, (event) => {
-      if (event.pointerId === grip?.id) reset();
-    });
-  }
-  return reset;
+// A thumb can slide between the two buttons without lifting. Release a
+// captured turn outside the pad, but tolerate a small overshoot at its edges.
+export function directionAt(bounds, x, y) {
+  const margin = 12;
+  if (
+    x < bounds.left - margin ||
+    x > bounds.right + margin ||
+    y < bounds.top - margin ||
+    y > bounds.bottom + margin
+  )
+    return 0;
+  return x < (bounds.left + bounds.right) / 2 ? K.L : K.R;
 }
 
 export function camera(width, height, focus) {

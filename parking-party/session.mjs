@@ -1,4 +1,4 @@
-import { RACE, LAP_CHOICES } from './circuit.mjs?v=014';
+import { RACE, LAP_CHOICES } from './circuit.mjs?v=015';
 import { nonce, seatId, Wire } from './wire.mjs';
 import {
   ROOM_VERSION,
@@ -16,7 +16,7 @@ import {
   resetCar,
   CARS,
   MAPS,
-} from './core.mjs?v=014';
+} from './core.mjs?v=015';
 
 const slot = 'parking-party:v1:resume';
 const clean = (v, n = 10) =>
@@ -103,6 +103,7 @@ export class Session {
       if (
         !data ||
         (data.build !== ROOM_VERSION &&
+          data.build !== 'PP-0.1.4' &&
           !(['PP-0.1.1', 'PP-0.1.3'].includes(data.build) && data.s.mode < RACE)) ||
         Date.now() - data.at > 240000 ||
         (invite && invite !== data.s.code)

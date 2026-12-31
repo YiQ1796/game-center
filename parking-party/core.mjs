@@ -11,10 +11,10 @@ import {
   standings,
   registerProgress,
   pilot,
-} from './circuit.mjs?v=014';
+} from './circuit.mjs?v=015';
 // The host owns the clock, controls, collision impulses, and scoring.
 // Race state needs the upgraded client on every seat.
-export const ROOM_VERSION = 'PP-0.1.4',
+export const ROOM_VERSION = 'PP-0.1.5',
   W = 1120,
   H = 620,
   STEP = 1 / 60;
@@ -29,13 +29,14 @@ export const POINT_GOAL = 5,
   STOPS = 3,
   TURN_SECONDS = 100;
 export const RULES = [`先搶 ${POINT_GOAL} 分`, '限時 2 分鐘', '大風吹'];
-// These four non-motorized rides keep the same controls and skill duration
-// on parking lots and circuits. Their impulses scale with the game mode.
+// Non-motorized choices share controls and cooldowns across modes.
+export const BALLET_RADIUS = 116;
 export const RIDES = {
   pedal: ['瘋狂抽車', '跟著車頭連踩三下', 6, 1.05],
   kick: ['蹬地切線', '側滑切線，直行往右', 4, 0.36],
   bargain: ['限時搶購', '衝刺並加強推力', 7, 1.8],
   spin: ['下班旋風', '旋轉加速，震開對手', 7, 0.72],
+  ballet: ['芭蕾迴旋', '轉一圈，撞開對手', 7, 0.8],
 };
 export const SKILLS = {
   ...RIDES,
@@ -77,11 +78,13 @@ export const CARS = [
   ['一腳滑板車', '巷口小旋風', '#fa7952', 194, 4.42, 0.64, 'kick', 51, 29, 0.2],
   ['暴走購物車', '生鮮滿載', '#ed5147', 191, 3.3, 1.23, 'bargain', 63, 39, 0.6],
   ['加班辦公椅', '五輪人體工學椅', '#9e79ef', 185, 4.58, 0.87, 'spin', 49, 43, 0.5],
+  ['徒步佔位王', '跑進格就躺平', '#ff6242', 178, 4.66, 0.78, 'ballet', 64, 46, 0.1],
 ].map(([name, type, color, speed, turn, mass, skill, len, w, price], id) => ({
   id,
   name,
   type,
   ride: Object.hasOwn(RIDES, skill),
+  runner: skill === 'ballet',
   color,
   speed,
   turn,
@@ -136,7 +139,7 @@ export const allowsBots = (mode) => mode === 0 || mode === RACE;
 
 export const K = { L: 1, R: 2, GO: 4, BACK: 8, BRAKE: 16 };
 // The low five bits still work with keyboard-only hosts. Bits 5–9 carry
-// wheel travel. No travel bits means a digital key at full lock.
+// analog steering for AI. Direction buttons always turn at full lock.
 export const KEY_MASK = 31,
   INPUT_MASK = 1023;
 const LEVELS = 31;
@@ -504,15 +507,66 @@ export const CHECKS = [
   { x: 623, y: 503 },
 ];
 export function fits(c, b) {
-  const v = CARS[c.car],
-    cos = Math.abs(Math.cos(c.a)),
-    sin = Math.abs(Math.sin(c.a));
+  const v = CARS[c.car];
+  // Test the entire resting pose along the long side, independent of approach.
+  // Turning to lie down must not change where a runner will go on getting up.
+  if (v.runner && c.power > 0) return false;
+  const heading = v.runner ? b.a : c.a,
+    cos = Math.abs(Math.cos(heading)),
+    sin = Math.abs(Math.sin(heading));
   return (
     Math.abs(c.x - b.x) + (v.len * cos + v.w * sin) / 2 <= b.w / 2 + 2 &&
     Math.abs(c.y - b.y) + (v.w * cos + v.len * sin) / 2 <= b.h / 2 + 2 &&
-    Math.abs(Math.sin(c.a - b.a)) < 0.48 &&
+    Math.abs(Math.sin(heading - b.a)) < 0.48 &&
     Math.hypot(c.vx, c.vy) < 31
   );
+}
+function holdBay(c, bay, keys, dt) {
+  const runner = CARS[c.car].runner;
+  const running = keys & (K.GO | K.BACK) && !(keys & K.BRAKE);
+  if (!bay || (runner && running)) {
+    c.hold = 0;
+    return false;
+  }
+  if (runner) {
+    c.restAngle = bay.a;
+    c.vx = c.vy = 0;
+  }
+  // At 60 Hz the 90th step can be just below 1.5 due to floating point addition.
+  c.hold += dt;
+  if (c.hold < 1.5 - 1e-9) return false;
+  c.hold = 1.5;
+  return true;
+}
+
+// Resolve each contact once per turn, even when a rival enters mid-spin.
+// Keep hit IDs with the host snapshot so a reconnect cannot hit someone twice.
+function balletSweep(s, c, obstacles) {
+  const racing = s.mode === RACE;
+  if (s.mode === 1) return;
+  const targets = s.mode === 2 ? s.game.crates : s.game.cars;
+  for (const other of targets) {
+    const key = other.id ?? 'wreck';
+    if (other === c || other.locked || c.swept.includes(key)) continue;
+    if (other.power && CARS[other.car].skill === 'shield') continue;
+    const gap = dist(c, other);
+    if (gap > BALLET_RADIUS || (!racing && !clearLine(c, other, obstacles, 0))) continue;
+    c.swept.push(key);
+    const nx = gap ? (other.x - c.x) / gap : Math.cos(c.a);
+    const ny = gap ? (other.y - c.y) / gap : Math.sin(c.a);
+    const push = (racing ? 175 : 295) + Math.max(0, -other.vx * nx - other.vy * ny);
+    other.vx += nx * push;
+    other.vy += ny * push;
+    if (other.r) continue;
+    other.hold = 0;
+    other.slip = Math.max(other.slip, racing ? 0.16 : 0.42);
+    c.hit++;
+    bill(other);
+  }
+}
+
+function sweepActiveRunners(s, moving, obstacles) {
+  for (const c of moving) if (c.power > 0 && CARS[c.car].runner) balletSweep(s, c, obstacles);
 }
 function pushForward(c, speed) {
   const cos = Math.cos(c.a),
@@ -525,6 +579,12 @@ function rideSkill(s, c, k, keys) {
   const racing = s.mode === RACE;
   c.cool = RIDES[k][2];
   c.power = RIDES[k][3];
+  if (k === 'ballet') {
+    c.hold = 0;
+    c.swept = [];
+    if (!racing) c.vx = c.vy = 0;
+    balletSweep(s, c, racing ? [] : barriers(s).concat(hazards(s).filter(solid)));
+  }
   if (k === 'pedal') pushForward(c, racing ? 412 : 272);
   if (k === 'kick') {
     c.kick = Math.sign(steeringAmount(keys)) || 1;
@@ -630,10 +690,12 @@ function wallImpact(c) {
 }
 // Three overlapping discs approximate a rounded car body. Resolve penetration on the closest face.
 function points(c) {
-  const v = CARS[c.car],
+  const v = CARS[c.car];
+  if (v.runner && !c.hold) return [{ x: c.x, y: c.y, r: v.w / 2 }];
+  const heading = v.runner ? (c.restAngle ?? c.a) : c.a,
     d = (v.len - v.w) / 2,
-    dx = Math.cos(c.a) * d,
-    dy = Math.sin(c.a) * d;
+    dx = Math.cos(heading) * d,
+    dy = Math.sin(heading) * d;
   return [-1, 0, 1].map((n) => ({ x: c.x + n * dx, y: c.y + n * dy, r: v.w / 2 }));
 }
 function touchBox(c, p, b) {
@@ -725,6 +787,8 @@ export function drive(c, keys, dt, hazards = [], clouds = []) {
   for (const f of ['power', 'cool', 'impact', 'slip', 'reset']) c[f] = Math.max(0, c[f] - dt);
   const turf = hazards.find((b) => inside(c, b))?.kind;
   const racing = c.progress != null;
+  // Plant one foot for the pirouette. On the circuit keep running with the pack.
+  if (v.runner && !racing && before > 0) keys = K.BRAKE;
   const grip =
       c.power &&
       (['glue', 'surge', 'harvest', 'kick'].includes(k) ||
@@ -751,9 +815,11 @@ export function drive(c, keys, dt, hazards = [], clouds = []) {
         dt *
         (racing
           ? clamp(0.54 + Math.abs(fwd) / 210, 0.54, 1)
-          : pivot
-            ? 1.85
-            : clamp(0.29 + Math.abs(fwd) / 95, 0.29, 1)) *
+          : v.runner
+            ? 0.95
+            : pivot
+              ? 1.85
+              : clamp(0.29 + Math.abs(fwd) / 95, 0.29, 1)) *
         (fwd < -8 ? -1 : 1) *
         (brake ? 1.28 : 1)
   );
@@ -802,10 +868,10 @@ export function drive(c, keys, dt, hazards = [], clouds = []) {
             : 1) *
       (smoked ? 0.53 : turf === 'mud' && !grip ? 0.55 : 1);
     if (thrust && !brake) {
-      fwd += thrust * dt * (fwd * thrust < 0 ? 434 : max * 1.7);
+      fwd += thrust * dt * (fwd * thrust < 0 ? 434 : max * (v.runner ? 2.65 : 1.7));
       const clipped = clamp(fwd, -max * 0.64, max);
       fwd = clipped + (fwd - clipped) * Math.exp(-dt * 4);
-    } else fwd *= Math.exp(-dt * (brake ? 10 : ice ? 1.25 : 3.1));
+    } else fwd *= Math.exp(-dt * (brake ? 10 : ice ? 1.25 : v.runner ? 7.8 : 3.1));
     if (brake) side *= Math.exp(-dt * 4);
   }
   c.vx = cos * fwd - sin * side;
@@ -933,6 +999,7 @@ function raceStep(s, keys, dt) {
     c.gravel = onGravel(road, c.progress);
     drive(c, mask, dt, [], g.clouds);
   }
+  sweepActiveRunners(s, moving, []);
   for (let i = 0; i < moving.length; i++) {
     for (let j = i + 1; j < moving.length; j++) crash(moving[i], moving[j]);
   }
@@ -1022,17 +1089,17 @@ function notice(g, text) {
   g.message = text;
   g.stop = 1.15;
 }
-function checkParking(s, dt) {
+function checkParking(s, dt, keys) {
   const g = s.game;
   if (s.mode === 1) {
     const c = g.cars[0],
       b = g.targets[0];
     if (g.passed < 2 && dist(c, g.checks[g.passed]) < 92) g.passed++;
-    c.hold = g.passed === 2 && fits(c, b) ? c.hold + dt : 0;
-    if (c.hold >= 1.5 || g.time >= g.limit) {
-      const parked = c.hold >= 1.5;
+    const parked = holdBay(c, g.passed === 2 && fits(c, b) ? b : null, keys[c.id], dt);
+    if (parked || g.time >= g.limit) {
       if (parked) {
-        c.precision = (c.precision || 0) + Math.max(0, 5 - dist(c, b) * 0.11 - Math.abs(Math.sin(c.a)) * 5);
+        const skew = CARS[c.car].runner ? 0 : Math.abs(Math.sin(c.a - b.a));
+        c.precision = (c.precision || 0) + Math.max(0, 5 - dist(c, b) * 0.11 - skew * 5);
         if (g.stops + 1 < STOPS) {
           g.nextStop = true;
           notice(g, `第 ${g.stops + 1} 格停妥！`);
@@ -1064,12 +1131,8 @@ function checkParking(s, dt) {
   for (const c of g.cars) {
     if (c.locked) continue;
     const i = g.targets.findIndex((b) => (!b.owner || b.owner === c.id) && fits(c, b));
-    if (i < 0 || (s.mode === 2 && !g.opened)) {
-      c.hold = 0;
-      continue;
-    }
-    c.hold += dt;
-    if (c.hold < 1.5) continue;
+    const bay = s.mode === 2 && !g.opened ? null : g.targets[i];
+    if (!holdBay(c, bay, keys[c.id], dt)) continue;
     const name = s.players.find((p) => p.id === c.id).name;
     if (s.mode === 2 || s.rule === 2) {
       c.locked = true;
@@ -1090,22 +1153,23 @@ function checkParking(s, dt) {
       }
     } else {
       c.score++;
-      notice(g, name + '  ＋1');
+      notice(g, name + (CARS[c.car].runner ? ' 躺贏了！＋1' : '  ＋1'));
       break;
     }
   }
 }
 // Steering uses visible waypoints at inflated corners. Cars still obey contact and traction.
 const nav = new WeakMap();
+function clearLine(a, b, blocks, margin) {
+  const count = Math.ceil(dist(a, b) / (margin ? 22 : 8));
+  for (let n = 1; n < count; n++) {
+    const p = { x: a.x + ((b.x - a.x) * n) / count, y: a.y + ((b.y - a.y) * n) / count };
+    if (blocks.some((r) => inside(p, r, margin))) return false;
+  }
+  return true;
+}
 function nextPoint(from, to, blocks) {
-  const clear = (a, b) => {
-    const count = Math.ceil(dist(a, b) / 22);
-    for (let n = 1; n < count; n++) {
-      const p = { x: a.x + ((b.x - a.x) * n) / count, y: a.y + ((b.y - a.y) * n) / count };
-      if (blocks.some((r) => inside(p, r, 31))) return false;
-    }
-    return true;
-  };
+  const clear = (a, b) => clearLine(a, b, blocks, 31);
   if (clear(from, to)) return to;
   const nodes = [from, to];
   for (const r of blocks)
@@ -1228,6 +1292,7 @@ export function step(s, keys = {}, dt = STEP) {
     b.vy *= 0.94;
     walls(b, obstacles);
   }
+  sweepActiveRunners(s, moving, obstacles);
   for (let i = 0; i < moving.length; i++) {
     const c = moving[i];
     for (let j = i + 1; j < moving.length; j++) crash(c, moving[j]);
@@ -1235,5 +1300,5 @@ export function step(s, keys = {}, dt = STEP) {
   }
   for (const c of moving) walls(c, obstacles);
   for (const b of g.crates) walls(b, obstacles);
-  checkParking(s, dt);
+  checkParking(s, dt, keys);
 }

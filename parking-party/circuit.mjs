@@ -459,7 +459,7 @@ export function pilot(s, c, index, dt, vehicle) {
   c.stuck = speed < 34 ? c.stuck + dt : 0;
   if (c.stuck > 1.7) placeOnRoad(s, c);
   let use = straight;
-  if (['siren', 'shove', 'shield', 'camp', 'spin'].includes(vehicle.skill)) use = near;
+  if (['siren', 'shove', 'shield', 'camp', 'spin', 'ballet'].includes(vehicle.skill)) use = near;
   if (['splash', 'smoke', 'harvest'].includes(vehicle.skill)) use = chased;
   if (['brake', 'glue', 'pivot'].includes(vehicle.skill)) use = bend > 0.14;
   if (vehicle.skill === 'kick')
