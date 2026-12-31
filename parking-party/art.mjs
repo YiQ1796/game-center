@@ -1,3 +1,5 @@
+import { paint, rect, dot, path, line, grad } from './drawing.mjs?v=014';
+import { rideProfile, rideTop } from './rides.mjs?v=014';
 import {
   RACE,
   TRACK_SCALE,
@@ -5,9 +7,11 @@ import {
   TRACK_H,
   HALF_ROAD,
   circuit,
+  approaching,
+  onGravel,
   roadPoint,
   formatTime,
-} from './circuit.mjs?v=013';
+} from './circuit.mjs?v=014';
 import {
   CARS,
   MAPS,
@@ -24,56 +28,12 @@ import {
   inside,
   dist,
   fits,
-} from './core.mjs?v=013';
-import { edgeMarker } from './mobile.mjs?v=013';
+} from './core.mjs?v=014';
+import { edgeMarker } from './mobile.mjs?v=014';
 const dark = '#101b2b',
   cream = '#fff8da',
   pi = Math.PI;
 const rnd = (seed) => () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
-function paint(c, fill, stroke, line = 2) {
-  if (fill) {
-    c.fillStyle = fill;
-    c.fill();
-  }
-  if (stroke) {
-    c.strokeStyle = stroke;
-    c.lineWidth = line;
-    c.stroke();
-  }
-}
-function rect(c, x, y, w, h, r, fill, stroke, line) {
-  c.beginPath();
-  c.roundRect(x, y, w, h, r);
-  paint(c, fill, stroke, line);
-}
-function dot(c, x, y, r, fill, stroke, line) {
-  c.beginPath();
-  c.arc(x, y, r, 0, pi * 2);
-  paint(c, fill, stroke, line);
-}
-function path(c, d, fill, stroke, width = 2) {
-  const p = new Path2D(d);
-  if (fill) {
-    c.fillStyle = fill;
-    c.fill(p);
-  }
-  if (stroke) {
-    c.lineWidth = width;
-    c.strokeStyle = stroke;
-    c.stroke(p);
-  }
-}
-function line(c, x, y, u, v, stroke, width = 2) {
-  c.beginPath();
-  c.moveTo(x, y);
-  c.lineTo(u, v);
-  paint(c, null, stroke, width);
-}
-function grad(c, x, y, u, v, ...colors) {
-  const g = c.createLinearGradient(x, y, u, v);
-  colors.forEach((s, i) => g.addColorStop(i / (colors.length - 1), s));
-  return g;
-}
 function glow(c, x, y, r, color) {
   const g = c.createRadialGradient(x, y, 0, x, y, r);
   g.addColorStop(0, color);
@@ -205,7 +165,7 @@ const sports =
   'M0 2 Q31 2 40 12 Q49 25 48 53 L45 72 L43 110 Q51 129 48 158 Q47 173 33 174 Q0 179 -33 174 Q-47 173 -48 158 Q-51 129 -43 110 L-45 72 -48 53 Q-49 25 -40 12 Q-31 2 0 2Z';
 const coupe =
   'M0 2 Q25 1 40 18 Q50 37 45 79 L48 148 Q43 177 0 177 Q-43 177 -48 148 L-45 79 Q-50 37 -40 18 Q-25 1 0 2Z';
-export function car(c, i, x, y, len, rotation = 0, t = 0, lights = false, braking = false) {
+export function car(c, i, x, y, len, rotation = 0, t = 0, lights = false, braking = false, power = 0) {
   const v = CARS[i],
     body = v.color,
     hi = shade(body, 36),
@@ -217,6 +177,11 @@ export function car(c, i, x, y, len, rotation = 0, t = 0, lights = false, brakin
   c.rotate(rotation);
   c.scale((len * v.w) / v.len / 100, len / 180);
   c.translate(0, -90);
+  if (v.ride) {
+    rideTop(c, v, t, power, braking);
+    c.restore();
+    return;
+  }
   c.lineJoin = 'round';
   c.lineCap = 'round';
   if (lights) {
@@ -340,6 +305,7 @@ export function preview(el, id, rot = -0.57) {
   if (!w || !h) return;
   const c = fitCanvas(el);
   c.clearRect(0, 0, w, h);
+  if (CARS[id].ride) return rideProfile(c, CARS[id], w / 2, h / 2, w * 0.97, h * 0.98);
   car(c, id, w / 2, h / 2, Math.min(w * 0.92, h * 0.92), rot);
 }
 function cone(c, x, y, r) {
@@ -428,7 +394,8 @@ export function showroom(el, id, t) {
     cone(c, 191, 90, 16);
     c.restore();
   }
-  car(c, id, 0, 0, (266 * CARS[id].len) / 70, pi / 2 + 0.04, t, true);
+  if (CARS[id].ride) rideProfile(c, CARS[id], 0, -2, 324, 198, t);
+  else car(c, id, 0, 0, (266 * CARS[id].len) / 70, pi / 2 + 0.04, t, true);
   c.restore();
 }
 
@@ -782,7 +749,12 @@ export function coursePreview(c, s) {
   ribbon(c, road, 296, cream);
   ribbon(c, road, 297, '#e35147', [65, 65]);
   ribbon(c, road, 245, '#283343');
-  for (let d = 130; d < road.length; d += 360) trackArrows(c, road, d, accent, 3.2);
+  for (let d = 260; d < road.length - 250; d += 635) trackArrows(c, road, d, accent, 3.45);
+  for (const sign of road.signs) {
+    if (!sign.hairpin) continue;
+    const p = roadPoint(road, (sign.d + sign.end) / 2);
+    dot(c, p.x, p.y, 49, '#ffb73c', '#1e2d3b', 12);
+  }
   finishStripe(c, road);
   const flag = roadPoint(road, 0);
   dot(c, flag.x, flag.y, 47, cream, dark, 14);
@@ -806,6 +778,30 @@ function stands(c, random) {
   }
   rect(c, -105, 25, 203, 15, 3, '#7288a1', dark);
   line(c, -97, 28, 94, 28, '#d5e5ec', 3);
+}
+function gravel(c, road, random) {
+  for (const patch of road.bumps) {
+    const p = roadPoint(road, patch.d);
+    c.save();
+    c.translate(p.x, p.y);
+    c.rotate(p.a);
+    rect(c, 0, -119, patch.len, 238, 3, '#85552edb');
+    for (let x = 12; x < patch.len; x += 27) {
+      line(c, x, -115, x, 115, '#553b2cb0', 10);
+      line(c, x + 6, -115, x + 6, 115, '#eeaf65b0', 5);
+    }
+    for (let i = 0; i < 210; i++) {
+      const x = random() * patch.len,
+        y = random() * 232 - 116;
+      dot(c, x, y, random() * 3 + 1, i % 2 ? '#ffde9f88' : '#4026129e');
+    }
+    for (const side of [-1, 1]) {
+      rect(c, -19, side * 86 - 13, patch.len + 40, 26, 3, '#2d2218ad');
+      for (let i = -14; i < patch.len + 20; i += 24)
+        line(c, i, side * 86 + 8, i + 10, side * 86 - 8, '#ffca5a', 7);
+    }
+    c.restore();
+  }
 }
 function raceGround(c, s) {
   const road = circuit(s),
@@ -859,6 +855,22 @@ function raceGround(c, s) {
   for (let i = 0; i < 42000; i++) {
     c.fillStyle = i % 2 ? '#00000014' : '#ffffff15';
     c.fillRect(random() * TRACK_W, random() * TRACK_H, random() * 4 + 0.5, random() * 2 + 0.6);
+  }
+  gravel(c, road, random);
+  // Three narrowing marks precede a sharp bend. These always use the same
+  // turn records as the warning in the HUD, including mirrored tracks.
+  for (const sign of road.signs) {
+    if (!sign.hard) continue;
+    for (let i = 0; i < 3; i++) {
+      const d = sign.d - 124 + i * 37;
+      if (d < 130 || onGravel(road, d)) continue;
+      const p = roadPoint(road, d);
+      c.save();
+      c.translate(p.x, p.y);
+      c.rotate(p.a);
+      for (const side of [-1, 1]) line(c, 0, side * 111, 0, side * (59 - i * 8), '#ffc95ab3', 7);
+      c.restore();
+    }
   }
   for (let d = 160; d < road.length - 260; d += 202) {
     trackArrows(c, road, d, '#fff5cf99', 1.32);
@@ -914,12 +926,15 @@ function drawCourse(c, s) {
   const key = s.map * 16 + s.layout;
   if (key !== circuitKey) {
     circuitLayer ??= document.createElement('canvas');
-    circuitLayer.width = TRACK_W;
-    circuitLayer.height = TRACK_H;
-    raceGround(circuitLayer.getContext('2d'), s);
+    // Cap the single cached surface on phones even as the courses grow.
+    circuitLayer.width = 3024;
+    circuitLayer.height = 1674;
+    const ctx = circuitLayer.getContext('2d');
+    ctx.scale(circuitLayer.width / TRACK_W, circuitLayer.height / TRACK_H);
+    raceGround(ctx, s);
     circuitKey = key;
   }
-  c.drawImage(circuitLayer, 0, 0);
+  c.drawImage(circuitLayer, 0, 0, TRACK_W, TRACK_H);
 }
 
 function courseRadar(c, s, me, positions) {
@@ -927,14 +942,14 @@ function courseRadar(c, s, me, positions) {
   c.save();
   c.scale(1 / TRACK_SCALE, 1 / TRACK_SCALE);
   c.lineJoin = 'round';
-  ribbon(c, road, 130, '#6a7d96');
+  ribbon(c, road, 154, '#8296ab');
   const flag = roadPoint(road, 0);
-  rect(c, flag.x - 32, flag.y - 108, 64, 216, 2, '#ffe991');
+  rect(c, flag.x - 48, flag.y - 144, 96, 288, 2, '#ffe991');
   for (const car of [...s.game.cars].sort((a, b) => Number(a.id === me) - Number(b.id === me))) {
     if (car.locked) continue;
     const p = positions.get(car.id) || car;
     const color = COLORS[s.players.findIndex((o) => o.id === car.id)];
-    dot(c, p.x, p.y, car.id === me ? 103 : 78, color, car.id === me ? '#ffffff' : dark, 30);
+    dot(c, p.x, p.y, car.id === me ? 137 : 103, color, car.id === me ? '#ffffff' : dark, 30);
   }
   c.restore();
 }
@@ -983,6 +998,31 @@ export function instruments(c, s, me, width, height, phone, mini) {
         : '最後 ' + Math.ceil(g.limit - g.time) + ' 秒';
     rect(c, w / 2 - 77, 7, 154, 28, 9, '#142338ef', driver.wrong ? '#ff8173' : '#ffdd78', 1.5);
     text(c, msg, w / 2, 21, 14, driver.wrong ? '#ff9784' : '#ffdf83');
+  } else {
+    const road = circuit(s);
+    const sign = approaching(road, driver.progress, Math.hypot(driver.vx, driver.vy));
+    const rough = driver.gravel || onGravel(road, driver.progress + 170);
+    if (rough || sign?.hard) {
+      const warning = rough ? '砂石路 · 減速' : sign.label;
+      const tint = rough ? '#ffe178' : sign.hairpin ? '#ff9664' : '#ffca56';
+      const span = rough ? 122 : sign.hairpin ? 108 : 91;
+      c.save();
+      c.translate(w / 2, 20);
+      rect(c, -span / 2, -13, span, 27, 7, '#151f30f0', tint, 1.6);
+      text(c, warning, rough ? 0 : 12, 0, 14, tint);
+      if (!rough) {
+        c.translate(-span / 2 + 18, 0);
+        c.scale(sign.right ? 1 : -1, 1);
+        path(
+          c,
+          sign.hairpin
+            ? 'M-9 8V-2A8 8 0 0 1 7 -2V1H10L5 8L0 1H3V-2A4 4 0 0 0 -5 -2V8Z'
+            : 'M-8 8V-3Q-8 -6 -5 -6H2V-10L10 -4L2 3V-2H-4V8Z',
+          tint
+        );
+      }
+      c.restore();
+    }
   }
   c.restore();
 }
@@ -1028,7 +1068,11 @@ export function scene(c, s, me, t, chat, positions, following) {
       p = positions.get(a.id) || a;
     c.save();
     c.translate(p.x, p.y);
+    if (racing && !following) {
+      dot(c, 0, 0, a.id === me ? 46 : 39, color(a.id) + 'bb', a.id === me ? '#ffffff' : dark, 6);
+    }
     c.rotate(p.a + pi / 2);
+    if (a.gravel && Math.hypot(a.vx, a.vy) > 144) c.translate(Math.sin(t * 39) * 1.8, 2 * Math.sin(t * 48));
     if (racing) {
       rect(c, -v.w / 2 - 4, -v.len / 2 - 3, v.w + 8, v.len + 6, 13, null, color(a.id), a.id === me ? 4 : 2.5);
       if (Math.hypot(a.vx, a.vy) > 270)
@@ -1056,7 +1100,7 @@ export function scene(c, s, me, t, chat, positions, following) {
         c,
         0,
         0,
-        ['shove', 'siren'].includes(v.skill) ? ((t * 145) % 130) + 29 : 45,
+        ['shove', 'siren', 'spin'].includes(v.skill) ? ((t * 145) % 130) + 29 : 45,
         '#5ee4fc37',
         '#e3fcffa0',
         3
@@ -1071,7 +1115,7 @@ export function scene(c, s, me, t, chat, positions, following) {
         rect(c, Math.cos(j) * d * 1.28, Math.sin(j) * d * 1.2, 5, 4, 1, '#242c38');
       }
     }
-    car(c, a.car, 0, 0, v.len, 0, t, true, Math.hypot(a.vx, a.vy) < 45);
+    car(c, a.car, 0, 0, v.len, 0, t, true, Math.hypot(a.vx, a.vy) < 30, a.power);
     if (a.id === me) path(c, 'M-7 ' + (-v.len / 2 - 13) + 'l7 -8 7 8Z', '#fff8cf', dark, 1.8);
     c.restore();
   }

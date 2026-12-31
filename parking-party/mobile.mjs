@@ -1,7 +1,7 @@
-import { TRACK_W, TRACK_H } from './circuit.mjs?v=013';
+import { TRACK_W, TRACK_H } from './circuit.mjs?v=014';
 // Phone-specific input and camera geometry. The world and the simulation stay
 // in the same units on every device, including the host of an online room.
-import { W, H, angle, clamp, dist, steeringMask } from './core.mjs?v=013';
+import { W, H, angle, clamp, dist, steeringMask } from './core.mjs?v=014';
 
 const LOCK = Math.PI / 2;
 const DEAD_ZONE = 0.045;

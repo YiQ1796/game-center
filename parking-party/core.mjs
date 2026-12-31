@@ -4,16 +4,17 @@ import {
   HALF_ROAD,
   circuit,
   roadPoint,
+  onGravel,
   project,
   raceStarts,
   placeOnRoad,
   standings,
   registerProgress,
   pilot,
-} from './circuit.mjs?v=013';
+} from './circuit.mjs?v=014';
 // The host owns the clock, controls, collision impulses, and scoring.
 // Race state needs the upgraded client on every seat.
-export const ROOM_VERSION = 'PP-0.1.3',
+export const ROOM_VERSION = 'PP-0.1.4',
   W = 1120,
   H = 620,
   STEP = 1 / 60;
@@ -28,7 +29,16 @@ export const POINT_GOAL = 5,
   STOPS = 3,
   TURN_SECONDS = 100;
 export const RULES = [`先搶 ${POINT_GOAL} 分`, '限時 2 分鐘', '大風吹'];
+// These four non-motorized rides keep the same controls and skill duration
+// on parking lots and circuits. Their impulses scale with the game mode.
+export const RIDES = {
+  pedal: ['瘋狂抽車', '跟著車頭連踩三下', 6, 1.05],
+  kick: ['蹬地切線', '側滑切線，直行往右', 4, 0.36],
+  bargain: ['限時搶購', '衝刺並加強推力', 7, 1.8],
+  spin: ['下班旋風', '旋轉加速，震開對手', 7, 0.72],
+};
 export const SKILLS = {
+  ...RIDES,
   dash: ['極速短衝', '朝車頭瞬間加速', 5],
   surge: ['彈射起步', '短衝並免疫濕滑 2 秒', 7],
   shield: ['穩如泰山', '3 秒內難以撞動', 7],
@@ -63,10 +73,15 @@ export const CARS = [
   ['夜市霸王', '流動餐車', '#e96445', 187, 3.1, 1.63, 'siren', 74, 39, 6],
   ['阿公的農用車', '老式曳引機', '#9bbe51', 171, 3.6, 1.77, 'harvest', 66, 42, 1],
   ['最後一趟', '砂石重卡', '#b05f37', 173, 2.72, 2.3, 'heavy', 82, 44, 15],
+  ['菜籃腳踏車', '市場買菜號', '#20cfb6', 182, 4.08, 0.72, 'pedal', 59, 29, 0.4],
+  ['一腳滑板車', '巷口小旋風', '#fa7952', 194, 4.42, 0.64, 'kick', 51, 29, 0.2],
+  ['暴走購物車', '生鮮滿載', '#ed5147', 191, 3.3, 1.23, 'bargain', 63, 39, 0.6],
+  ['加班辦公椅', '五輪人體工學椅', '#9e79ef', 185, 4.58, 0.87, 'spin', 49, 43, 0.5],
 ].map(([name, type, color, speed, turn, mass, skill, len, w, price], id) => ({
   id,
   name,
   type,
+  ride: Object.hasOwn(RIDES, skill),
   color,
   speed,
   turn,
@@ -98,6 +113,7 @@ export const MAPS = [
 // Short race effects reward timing. Speed and handling stay close enough
 // that even a heavy truck can win without removing its mass advantage.
 export const RACE_SKILLS = {
+  ...RIDES,
   dash: ['直線短衝', '瞬間向前衝刺，適合出彎', 6, 0.55],
   turbo: ['渦輪增壓', '2 秒內提升極速', 8, 2],
   shield: ['防撞護盾', '3 秒內抵抗碰撞與路面干擾', 8, 3],
@@ -498,11 +514,42 @@ export function fits(c, b) {
     Math.hypot(c.vx, c.vy) < 31
   );
 }
-export function special(s, id) {
+function pushForward(c, speed) {
+  const cos = Math.cos(c.a),
+    sin = Math.sin(c.a);
+  const amount = Math.max(0, speed - c.vx * cos - c.vy * sin);
+  c.vx += cos * amount;
+  c.vy += sin * amount;
+}
+function rideSkill(s, c, k, keys) {
+  const racing = s.mode === RACE;
+  c.cool = RIDES[k][2];
+  c.power = RIDES[k][3];
+  if (k === 'pedal') pushForward(c, racing ? 412 : 272);
+  if (k === 'kick') {
+    c.kick = Math.sign(steeringAmount(keys)) || 1;
+    c.slip = 0;
+  }
+  if (k === 'bargain') pushForward(c, racing ? 421 : 294);
+  if (k === 'spin') {
+    pushForward(c, racing ? 383 : 245);
+    if (s.mode !== 0 && !racing) return;
+    for (const other of s.game.cars) {
+      if (other === c || other.locked || (other.power && CARS[other.car].skill === 'shield')) continue;
+      const gap = dist(c, other);
+      if (gap > 142) continue;
+      const force = (racing ? 191 : 229) / Math.max(1, gap);
+      other.vx += (other.x - c.x) * force;
+      other.vy += (other.y - c.y) * force;
+    }
+  }
+}
+export function special(s, id, keys = 0) {
   const g = s.game,
     c = active(s, id);
   if (!c || c.cool > 0 || g.stop || g.wait) return;
   const k = CARS[c.car].skill;
+  if (CARS[c.car].ride) return rideSkill(s, c, k, keys);
   if (s.mode === RACE) return raceSkill(s, c, k);
   c.cool = SKILLS[k][2];
   c.power = {
@@ -566,7 +613,7 @@ export function resetCar(s, id) {
   const ordered = all.slice(i).concat(all.slice(0, i));
   const [x, y, a] =
     ordered.find(([x, y]) => g.cars.every((o) => o === c || dist({ x, y }, o) > 93)) || all[i];
-  Object.assign(c, { x, y, a, vx: 0, vy: 0, hold: 0, reset: 4, slip: 0 });
+  Object.assign(c, { x, y, a, vx: 0, vy: 0, hold: 0, reset: 4, slip: 0, power: 0 });
   if (s.mode === 1) {
     if (!g.stops) g.passed = 0;
     c.wall++;
@@ -636,7 +683,7 @@ function walls(c, obstacles) {
 function mass(c) {
   if (c.r) return 1.05;
   const v = CARS[c.car],
-    multipliers = { shield: 6, camp: 4, ram: 2.7, heavy: 2 };
+    multipliers = { shield: 6, camp: 4, ram: 2.7, heavy: 2, bargain: 3.4 };
   return v.mass * ((c.power && multipliers[v.skill]) || 1);
 }
 function crash(a, b) {
@@ -674,16 +721,25 @@ function crash(a, b) {
 export function drive(c, keys, dt, hazards = [], clouds = []) {
   const v = CARS[c.car],
     k = v.skill;
+  const before = c.power;
   for (const f of ['power', 'cool', 'impact', 'slip', 'reset']) c[f] = Math.max(0, c[f] - dt);
   const turf = hazards.find((b) => inside(c, b))?.kind;
   const racing = c.progress != null;
   const grip =
       c.power &&
-      (['glue', 'surge', 'harvest'].includes(k) || (racing && ['pivot', 'brake', 'shield'].includes(k))),
+      (['glue', 'surge', 'harvest', 'kick'].includes(k) ||
+        (racing && ['pivot', 'brake', 'shield'].includes(k))),
     smoked = clouds.some((b) => b.id !== c.id && dist(b, c) < 69);
   const ice = !grip && (c.slip || smoked || ['wet', 'ice'].includes(turf));
   const brake = keys & K.BRAKE,
     thrust = Number(!!(keys & K.GO)) - Number(!!(keys & K.BACK));
+  // The next two pedal strokes follow the new heading, so a rider can
+  // accelerate around a bend. Braking cancels any remaining strokes.
+  if (k === 'pedal' && before > 0) {
+    if (brake || thrust < 0) c.power = 0;
+    else if ((before > 0.7 && c.power <= 0.7) || (before > 0.35 && c.power <= 0.35))
+      pushForward(c, racing ? 412 : 272);
+  }
   const turn = steeringAmount(keys);
   let fwd = Math.cos(c.a) * c.vx + Math.sin(c.a) * c.vy;
   const pivot = c.power && k === 'pivot';
@@ -708,9 +764,26 @@ export function drive(c, keys, dt, hazards = [], clouds = []) {
   if (racing) {
     const base = 305 + (v.speed - 170) * 0.48;
     const boost = c.power
-      ? { turbo: 1.23, heavy: 1.21, camp: 1.12, dash: 1.3, surge: 1.07, reverse: 1.21, ram: 1.15 }[k] || 1
+      ? {
+          turbo: 1.23,
+          heavy: 1.21,
+          pedal: 1.18,
+          bargain: 1.16,
+          spin: 1.09,
+          camp: 1.12,
+          dash: 1.3,
+          surge: 1.07,
+          reverse: 1.21,
+          ram: 1.15,
+        }[k] || 1
       : 1;
-    const max = base * boost * (smoked && !grip ? 0.65 : 1);
+    // Corrugated gravel slows a fast approach and loosens the rear axle.
+    const rough = c.gravel && !grip;
+    const max = base * boost * (smoked && !grip ? 0.65 : rough ? 0.68 : 1);
+    if (rough && Math.abs(fwd) > 230) {
+      c.slip = Math.max(c.slip, 0.23);
+      fwd *= Math.exp(-dt * 2.3);
+    }
     if (thrust && !brake) {
       fwd += thrust * dt * (fwd * thrust < 0 ? 640 : 350 + v.speed * 0.68);
       const limit = clamp(fwd, -max * 0.5, max);
@@ -720,7 +793,13 @@ export function drive(c, keys, dt, hazards = [], clouds = []) {
   } else {
     const max =
       v.speed *
-      (c.power && k === 'turbo' ? 1.42 : c.power && k === 'heavy' ? 1.32 : 1) *
+      (c.power && k === 'turbo'
+        ? 1.42
+        : c.power && k === 'heavy'
+          ? 1.32
+          : c.power && k === 'bargain'
+            ? 1.24
+            : 1) *
       (smoked ? 0.53 : turf === 'mud' && !grip ? 0.55 : 1);
     if (thrust && !brake) {
       fwd += thrust * dt * (fwd * thrust < 0 ? 434 : max * 1.7);
@@ -733,12 +812,24 @@ export function drive(c, keys, dt, hazards = [], clouds = []) {
   c.vy = sin * fwd + cos * side;
   c.x += c.vx * dt;
   c.y += c.vy * dt;
+  // Integrate a short sidestep through ordinary collision checks. There is
+  // no teleport through a parked car or the inside wall of a hairpin.
+  if (k === 'kick' && before > 0) {
+    const duration = RIDES.kick[3];
+    const travel =
+      c.kick *
+      (racing ? 68 : 46) *
+      0.5 *
+      (Math.cos((PI * c.power) / duration) - Math.cos((PI * before) / duration));
+    c.x -= sin * travel;
+    c.y += cos * travel;
+  }
 }
 
 function startRace(s) {
   const g = s.game;
   g.laps = LAP_CHOICES.includes(s.laps) ? s.laps : 3;
-  g.limit = 60 * g.laps + 30;
+  g.limit = Math.max(60, Math.ceil(circuit(s).length / 162)) * g.laps + 30;
   g.targets = [];
   g.message = '';
   g.seq++;
@@ -837,8 +928,9 @@ function raceStep(s, keys, dt) {
     if (s.players[i].bot) {
       const bot = pilot(s, c, i, dt, CARS[c.car]);
       mask = steeringMask(bot.turn) | (bot.gas ? K.GO : bot.brake ? K.BRAKE : 0);
-      if (bot.skill) special(s, c.id);
+      if (bot.skill) special(s, c.id, mask);
     }
+    c.gravel = onGravel(road, c.progress);
     drive(c, mask, dt, [], g.clouds);
   }
   for (let i = 0; i < moving.length; i++) {

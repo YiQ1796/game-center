@@ -8,7 +8,7 @@ import {
   standings,
   positionOf,
   formatTime,
-} from './circuit.mjs?v=013';
+} from './circuit.mjs?v=014';
 import {
   CARS,
   COLORS,
@@ -32,8 +32,8 @@ import {
   dist,
   canStart,
   nextMap,
-} from './core.mjs?v=013';
-import { bindWheel, camera, raceCamera, waypoint } from './mobile.mjs?v=013';
+} from './core.mjs?v=014';
+import { bindWheel, camera, raceCamera, waypoint } from './mobile.mjs?v=014';
 import {
   backdrop,
   showroom,
@@ -45,8 +45,8 @@ import {
   drawMarker,
   coursePreview,
   instruments,
-} from './art.mjs?v=013';
-import { Session } from './session.mjs?v=013';
+} from './art.mjs?v=014';
+import { Session } from './session.mjs?v=014';
 
 const $ = (id) => document.getElementById(id),
   qa = (q) => [...document.querySelectorAll(q)];
@@ -167,6 +167,7 @@ function hushEngine() {
 function engineSound(driver) {
   if (
     !driver ||
+    CARS[driver.car].ride ||
     silent ||
     !volume ||
     sound?.state !== 'running' ||
@@ -208,13 +209,23 @@ function speak(id, words) {
   if (!session.s?.game?.cars.some((c) => c.id === id) || session.s.phase !== 'race')
     notify(p.name + '　' + line);
   if (horn) {
+    const soundId = CARS[p.car].skill;
+    if (soundId === 'pedal') {
+      // A bicycle bell has a bright attack and a longer, metallic decay.
+      beep(1250, 0.42, 'sine', 1230, 0.14);
+      beep(2832, 0.21, 'sine', 2810, 0.07);
+      return;
+    }
+    if (soundId === 'kick') return beep(840, 0.22, 'triangle', 370, 0.16);
+    if (soundId === 'bargain') return beep(992, 0.12, 'square', 1018, 0.11);
+    if (soundId === 'spin') return beep(213, 0.33, 'triangle', 712, 0.21);
     const f = [315, 384, 250, 195, 472, 548, 434, 370, 245, 217, 169, 290, 298, 358, 184, 128][p.car];
     beep(f, 0.3, 'sawtooth', f * 0.93, 0.21);
     beep(f * 1.27, 0.34, 'square', f * 1.22, 0.11);
   } else beep(560, 0.1, 'sine', 750);
 }
 function setCar(id) {
-  myCar = (id + 16) % 16;
+  myCar = (id + CARS.length) % CARS.length;
   drawGarage = true;
   save('car', myCar);
   const v = CARS[myCar];
@@ -253,7 +264,7 @@ function exitScreen() {
   talk.clear();
   show('entry');
   invitation = '';
-  history.replaceState(null, '', location.pathname + '?v=013');
+  history.replaceState(null, '', location.pathname + '?v=014');
 }
 function hide() {
   activeDialog = '';
@@ -289,34 +300,44 @@ function showJoin(v = invitation) {
   );
   $('roomInput').focus();
 }
+// Keep permanent numeric IDs for saved cars and network seats. Only the
+// presentation order changes when the four novelty rides are featured.
+const garageOrder = [...CARS.filter((v) => v.ride), ...CARS.filter((v) => !v.ride)];
+function paintGarage() {
+  for (const el of qa('.tiles [data-do="pick"] canvas'))
+    preview(el, Number(el.parentElement.dataset.v), -0.94);
+}
 function showGarage() {
   const mode = session.s?.mode;
+  const cards = garageOrder.map((v) => {
+    const [name, help, cool] = skillFor(mode, v.id);
+    const desc = v.ride || mode === RACE ? '<small class="skillDetail">' + help + '</small>' : '';
+    return (
+      '<button data-do="pick" data-v="' +
+      v.id +
+      '" class="' +
+      (v.id === myCar ? 'selected ' : '') +
+      (v.ride ? 'novelty' : '') +
+      '" title="' +
+      help +
+      '"><canvas></canvas><span class="label">' +
+      v.name +
+      '</span><small>' +
+      name +
+      ' · ' +
+      cool +
+      ' 秒</small>' +
+      desc +
+      '</button>'
+    );
+  });
   modal(
     'cars',
-    mode === RACE ? '競速車庫 · 16 款' : '車庫 · 16 款',
-    '<p>全部車款自由選，好友可選同一款。</p><div class="tiles">' +
-      CARS.map(
-        (v) =>
-          '<button data-do="pick" data-v="' +
-          v.id +
-          '" class="' +
-          (v.id === myCar ? 'selected' : '') +
-          '" title="' +
-          skillFor(mode, v.id)[1] +
-          '"><canvas></canvas><span class="label">' +
-          v.name +
-          '</span><small>' +
-          skillFor(mode, v.id)[0] +
-          ' · ' +
-          skillFor(mode, v.id)[2] +
-          ' 秒</small>' +
-          (mode === RACE ? '<small class=skillDetail>' + skillFor(mode, v.id)[1] + '</small>' : '') +
-          '</button>'
-      ).join('') +
-      '</div>',
+    (mode === RACE ? '競速車庫' : '車庫') + ' · ' + CARS.length + ' 款',
+    '<p>都能搶車位、跑競速，也能選同款。</p><div class="tiles">' + cards.join('') + '</div>',
     true
   );
-  qa('.tiles canvas').forEach((el, i) => preview(el, i, -0.94));
+  paintGarage();
 }
 function mapThumb(el, s) {
   el.width = 560;
@@ -331,10 +352,12 @@ function maps() {
   modal(
     'maps',
     s.mode === RACE ? '選擇賽道' : '選擇場地',
-    '<div class="tiles">' +
+    (s.mode === RACE ? '<p class="trackHint">黃點標出髮夾彎，連續折返試試雪峰環道。</p>' : '') +
+      '<div class="tiles">' +
       MAPS.map(
         (m) =>
           '<button class="maps ' +
+          (s.mode === RACE ? 'course ' : '') +
           (s.map === m.id ? 'selected' : '') +
           '" data-do="pickMap" data-v="' +
           m.id +
@@ -452,7 +475,7 @@ function lobby(s) {
   $('mapText').innerHTML =
     (racing ? CIRCUITS[s.map][0] : MAPS[s.map].name) +
     '<small>' +
-    (own ? '點選換圖 · 每局隨機' : racing ? CIRCUITS[s.map][1] : MAPS[s.map].hint) +
+    (racing ? CIRCUITS[s.map][1] + (own ? ' · 換圖' : '') : own ? '點選換圖 · 每局隨機' : MAPS[s.map].hint) +
     '</small>';
   $('explain').textContent = instructions(s);
   const skill = skillFor(s.mode, session.me.car);
@@ -604,7 +627,7 @@ function help() {
   modal(
     'help',
     '開車小抄',
-    '<p><b>競速賽</b><br>跟著路面箭頭跑完指定圈數，越過黑白方格旗衝線。轉彎前收油，出彎再加速。每輛車都有競速技能。卡住可按 R 或從選單重置車身，保留原本進度。</p><p><b>怎麼停車？</b><br>整台車進入亮起的格子，對齊長邊，車頭朝哪邊都行。按住手煞車停穩 1.5 秒。</p><p><b>電腦</b><br>方向鍵或 WASD 駕駛。往後按住會倒車。空白鍵手煞車，E 放技能，H 按喇叭，R 重置。</p><p><b>手機</b><br>左手轉動方向盤外圈，或在盤心左右滑動。轉得越多彎度越大，放開回正。右手踩油門，長按煞車可倒車。</p><p><b>跟車視角</b><br>競速時看路面箭頭和小地圖預判彎道，停車時跟著黃色指標找目標。點「全場」看整張地圖，點「跟車」回到車旁。</p><p><b>' +
+    '<p><b>競速賽</b><br>跟著路面箭頭跑完指定圈數，越過黑白方格旗衝線。看到橘色急彎提示就收油，出彎再加速。砂石路段記得減速，否則容易甩尾。每輛車都有競速技能。卡住可按 R 或從選單重置車身，保留原本進度。</p><p><b>怎麼停車？</b><br>整台車進入亮起的格子，對齊長邊，車頭朝哪邊都行。按住手煞車停穩 1.5 秒。</p><p><b>電腦</b><br>方向鍵或 WASD 駕駛。往後按住會倒車。空白鍵手煞車，E 放技能，H 按喇叭，R 重置。</p><p><b>手機</b><br>左手轉動方向盤外圈，或在盤心左右滑動。轉得越多彎度越大，放開回正。右手踩油門，長按煞車可倒車。</p><p><b>跟車視角</b><br>競速時看路面箭頭和小地圖預判彎道，停車時跟著黃色指標找目標。點「全場」看整張地圖，點「跟車」回到車旁。</p><p><b>' +
       CARS[myCar].name +
       ' · ' +
       skill[0] +
@@ -680,7 +703,7 @@ async function handle(action, btn) {
     }
     case 'invite': {
       const url = new URL(location.href);
-      url.search = '?v=013&room=' + s.code;
+      url.search = '?v=014&room=' + s.code;
       url.hash = '';
       try {
         await navigator.clipboard.writeText(url.href);
@@ -1190,7 +1213,7 @@ function resize() {
   backdrop($('asphalt'));
   drawGarage = true;
   if (lastScreen === 'lobby') lobby(session.s);
-  if (activeDialog === 'cars') qa('.tiles canvas').forEach((el, i) => preview(el, i, -0.94));
+  if (activeDialog === 'cars') paintGarage();
 }
 async function init() {
   if (silent) qa('[data-do=audio]')[0].innerHTML = icon('off');

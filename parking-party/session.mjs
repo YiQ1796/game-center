@@ -1,4 +1,4 @@
-import { RACE, LAP_CHOICES } from './circuit.mjs?v=013';
+import { RACE, LAP_CHOICES } from './circuit.mjs?v=014';
 import { nonce, seatId, Wire } from './wire.mjs';
 import {
   ROOM_VERSION,
@@ -16,7 +16,7 @@ import {
   resetCar,
   CARS,
   MAPS,
-} from './core.mjs?v=013';
+} from './core.mjs?v=014';
 
 const slot = 'parking-party:v1:resume';
 const clean = (v, n = 10) =>
@@ -102,7 +102,8 @@ export class Session {
       const data = JSON.parse(sessionStorage.getItem(slot));
       if (
         !data ||
-        (data.build !== ROOM_VERSION && !(data.build === 'PP-0.1.1' && data.s.mode < RACE)) ||
+        (data.build !== ROOM_VERSION &&
+          !(['PP-0.1.1', 'PP-0.1.3'].includes(data.build) && data.s.mode < RACE)) ||
         Date.now() - data.at > 240000 ||
         (invite && invite !== data.s.code)
       )
@@ -388,7 +389,8 @@ export class Session {
     const s = this.s;
     if (!this.owns || !allowsBots(s.mode) || s.players.length >= 4 || s.phase !== 'lobby') return;
     const n = [0, 1, 2, 3].find((i) => !s.players.some((p) => p.id === 'bot' + i));
-    s.players.push(seat('bot' + n, '電腦' + profiles[n], [9, 5, 3, 10][n], true));
+    const roster = s.mode === RACE ? [9, 18, 19, 17] : [9, 5, 3, 10];
+    s.players.push(seat('bot' + n, '電腦' + profiles[n], roster[n], true));
     this.change();
   }
   command(kind, value) {
@@ -424,7 +426,7 @@ export class Session {
       return;
     }
     if (s.phase === 'race') {
-      if (kind === 'skill') special(s, id);
+      if (kind === 'skill') special(s, id, this.inputs[id]);
       if (kind === 'reset') resetCar(s, id);
       return;
     }

@@ -14,6 +14,8 @@ import {
   roadPoint,
   project,
   registerProgress,
+  approaching,
+  onGravel,
   standings,
   positionOf,
   formatTime,
@@ -88,9 +90,9 @@ test('Start rejects single, fifth, offline, unready and AI in human-only modes',
   for (let i = 0; i < 3; i++) s.players.push(seat('b' + i, 'bot', 1, true));
   assert.equal(start(s), false);
 });
-test('16 classes fit all nine bays in either direction; speed, angle and overhang reject parking', () => {
-  assert.equal(CARS.length, 16);
-  assert.equal(new Set(CARS.map((c) => c.skill)).size, 16);
+test('20 classes fit all nine bays in either direction; speed, angle and overhang reject parking', () => {
+  assert.equal(CARS.length, 20);
+  assert.equal(new Set(CARS.map((c) => c.skill)).size, 20);
   assert.equal(MAPS.length, 8);
   for (const v of CARS)
     for (const b of BAYS) {
@@ -109,7 +111,7 @@ test('16 classes fit all nine bays in either direction; speed, angle and overhan
       assert.ok(!fits(c, b));
     }
 });
-test('Hand brake, reverse, steering, all 16 skills and cooldowns', () => {
+test('Hand brake, reverse, steering, all 20 skills and cooldowns', () => {
   for (const v of CARS) {
     const s = fresh(),
       c = s.game.cars[0];
@@ -663,8 +665,8 @@ test('Checkered flag starts a grace period. Idle rooms expire without a fabricat
   assert.equal(idle.phase, 'end');
   assert.deepEqual(idle.game.winners, []);
 });
-test('All 16 cars have distinct race abilities, countdown and cooldown locks; parking skills stay intact', () => {
-  assert.equal(new Set(CARS.map((v) => skillFor(RACE, v.id)[0])).size, 16);
+test('All 20 vehicles have distinct race abilities, countdown and cooldown locks; parking skills stay intact', () => {
+  assert.equal(new Set(CARS.map((v) => skillFor(RACE, v.id)[0])).size, 20);
   for (const vehicle of CARS) {
     const s = fresh(2, RACE),
       g = s.game,
@@ -727,7 +729,7 @@ test('Four AI drivers can finish a full race on each circuit using normal analog
   for (const map of MAPS.keys()) {
     const s = fresh(4, RACE, map, 0, true, 391 + map);
     s.players[0].bot = true;
-    for (let i = 0; i < 95 * 60 && s.phase === 'race'; i++) step(s);
+    for (let i = 0; i < 360 * 60 && s.phase === 'race'; i++) step(s);
     assert.equal(s.phase, 'end');
     assert.ok(s.game.cars.every((c) => c.score === 3 && c.sector === 3 * SECTORS && c.finished > 0));
     assert.equal(s.game.results[0].id, s.game.winners[0]);
@@ -755,4 +757,114 @@ test('The leader gets a complete finish window even if they cross at the room ti
   assert.equal(s.phase, 'race');
   assert.ok(g.limit > cap + FINISH_WINDOW - STEP);
   assert.equal(g.limit, g.cars[0].finished / 1000 + FINISH_WINDOW);
+});
+
+test('Mirrored courses swap left and right warnings. Every hairpin has clearance for a heavy truck', () => {
+  for (let map = 0; map < 8; map++) {
+    for (let variant = 0; variant < 16; variant += 4) {
+      const road = circuit({ map, layout: variant });
+      const mirrored = circuit({ map, layout: variant + 1 });
+      assert.ok(road.turns.length >= 10);
+      assert.ok(road.turns.every((turn) => turn.radius > HALF_ROAD + 44));
+      assert.ok(road.turns.some((t) => t.sweep < 0) && road.turns.some((t) => t.sweep > 0));
+      if ([2, 5, 6, 7].includes(map)) assert.ok(road.signs.filter((b) => b.hairpin).length >= 3);
+      for (const [i, sign] of road.signs.entries()) {
+        assert.equal(sign.right, !mirrored.signs[i].right);
+        assert.equal(approaching(road, sign.d - 20, 300), sign);
+      }
+      // Non-adjacent stretches must not touch, even at a tight return bend.
+      for (let i = 0; i < road.nodes.length; i += 4) {
+        const p = road.nodes[i];
+        for (let j = i + 4; j < road.nodes.length; j += 4) {
+          const q = road.nodes[j],
+            arc = q.d - p.d;
+          if (Math.min(arc, road.length - arc) < 590) continue;
+          assert.ok(Math.hypot(q.x - p.x, q.y - p.y) > 2 * (HALF_ROAD + 40));
+        }
+      }
+    }
+  }
+});
+test('Gravel is tied to the actual rally strips. At speed it loosens grip, unless a grip skill is active', () => {
+  const s = fresh(2, RACE, 5),
+    road = circuit(s);
+  assert.ok(road.bumps.length >= 2);
+  assert.equal(circuit({ map: 0, layout: 0 }).bumps.length, 0);
+  const progress = road.bumps[0].d + 15;
+  assert.ok(onGravel(road, progress + road.length));
+  assert.ok(!onGravel(road, progress - 20));
+  const at = roadPoint(road, progress);
+  const c = s.game.cars[0];
+  Object.assign(c, at, { progress, car: 7, vx: Math.cos(at.a) * 331, vy: Math.sin(at.a) * 331 });
+  step(s, { self: K.GO });
+  assert.ok(c.gravel && c.slip > 0);
+  const slower = Math.hypot(c.vx, c.vy);
+  Object.assign(c, at, { progress, slip: 0, vx: Math.cos(at.a) * 331, vy: Math.sin(at.a) * 331 });
+  special(s, c.id);
+  step(s, { self: K.GO });
+  assert.ok(c.gravel && c.slip === 0 && Math.hypot(c.vx, c.vy) > slower);
+});
+test('Scooter shifts a lane to the requested side in small steps and does not jump past the rail', () => {
+  for (const sign of [-1, 1]) {
+    const s = fresh(2, RACE),
+      r = circuit(s),
+      c = s.game.cars[0];
+    Object.assign(c, roadPoint(r, 0), { car: 17, progress: 0 });
+    special(s, c.id, steeringMask(sign * 0.45));
+    let prev = 0;
+    for (let k = 0; k < 25; k++) {
+      step(s);
+      const offset = sign * project(r, c).offset;
+      assert.ok(offset >= prev - 0.001 && offset - prev < 5);
+      prev = offset;
+    }
+    assert.ok(Math.abs(prev - 68) < 0.01);
+    Object.assign(c, roadPoint(r, 0, sign * 115), { cool: 0 });
+    special(s, c.id, steeringMask(sign));
+    run(s, 26);
+    assert.ok(Math.abs(project(r, c).offset) <= HALF_ROAD - CARS[c.car].w / 2 + 0.01);
+  }
+});
+test('Pedals fire three strokes and braking cancels the rest. Shopping cart boosts. Chair spares teammates', () => {
+  const s = fresh(2),
+    c = s.game.cars[0];
+  Object.assign(c, { car: 16, a: 0, vx: 0, vy: 0 });
+  special(s, c.id);
+  let peaks = 1;
+  for (let j = 0; j < 75; j++) {
+    const speed = c.vx;
+    drive(c, 0, STEP);
+    if (c.vx > speed + 5) peaks++;
+  }
+  assert.equal(peaks, 3);
+  c.cool = 0;
+  special(s, c.id);
+  drive(c, K.BRAKE, STEP);
+  assert.equal(c.power, 0);
+  c.cool = 0;
+  c.car = 18;
+  c.vx = 0;
+  special(s, c.id);
+  assert.ok(c.vx > 285 && c.power > 1);
+  for (const mode of [0, 2, RACE]) {
+    const q = fresh(2, mode),
+      [chair, other] = q.game.cars;
+    Object.assign(chair, { car: 19, x: 100, y: 100, a: 0 });
+    Object.assign(other, { x: 180, y: 100, vx: 0, vy: 0 });
+    special(q, chair.id);
+    assert.equal(other.vx > 0, mode !== 2);
+    assert.ok(chair.vx > 0 && chair.power > 0);
+  }
+});
+test('All four novelty rides can finish the mountain switchbacks and the rooftop together', () => {
+  for (const map of [6, 7]) {
+    const s = fresh(4, RACE, map, 0, true, 9);
+    for (const [i, p] of s.players.entries()) {
+      p.bot = true;
+      p.car = s.game.cars[i].car = 16 + i;
+    }
+    run(s, 60 * 260);
+    assert.equal(s.phase, 'end');
+    assert.ok(s.game.cars.every((c) => c.finished && c.score === s.game.laps));
+  }
 });

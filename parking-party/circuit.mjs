@@ -2,209 +2,286 @@
 // Clients reconstruct exactly the same course without transmitting vertices.
 export const RACE = 3;
 export const LAP_CHOICES = [2, 3, 5];
-export const TRACK_SCALE = 2.4,
+export const TRACK_SCALE = 3.75,
   TRACK_W = 1120 * TRACK_SCALE,
   TRACK_H = 620 * TRACK_SCALE;
 export const HALF_ROAD = 138,
   SECTORS = 8,
   FINISH_WINDOW = 20;
+// Each landmark is the intersection of two straights, with a turn radius
+// in map units. Tangent arcs preserve the shape of hairpins at racing speed.
 export const CIRCUITS = [
   [
     '地下環線',
-    '雙直道',
+    '入門 · 寬彎練習',
     [
-      [866, 102],
-      [978, 156],
-      [1010, 298],
-      [964, 441],
-      [824, 518],
-      [575, 518],
-      [355, 518],
-      [173, 483],
-      [107, 363],
-      [114, 215],
-      [188, 124],
+      [880, 64, 133],
+      [1056, 228, 147],
+      [1056, 555, 146],
+      [743, 555, 119],
+      [609, 375, 107],
+      [406, 375, 112],
+      [253, 555, 96],
+      [64, 555, 90],
+      [64, 249, 126],
+      [258, 64, 128],
     ],
   ],
   [
     '夜市霓虹',
-    '連續彎',
+    '進階 · 連續 S 彎',
     [
-      [860, 104],
-      [981, 175],
-      [976, 303],
-      [873, 349],
-      [805, 456],
-      [700, 513],
-      [557, 468],
-      [464, 394],
-      [339, 418],
-      [213, 487],
-      [113, 425],
-      [121, 262],
-      [205, 133],
+      [748, 64, 92],
+      [865, 217, 83],
+      [1055, 217, 78],
+      [1055, 555, 87],
+      [870, 555, 74],
+      [730, 354, 75],
+      [583, 555, 70],
+      [435, 350, 67],
+      [292, 555, 74],
+      [65, 555, 103],
+      [65, 280, 80],
+      [256, 280, 71],
+      [256, 64, 72],
     ],
   ],
   [
     '巷弄飛梭',
-    '雙髮夾',
+    '高難 · 雙向折返',
     [
-      [850, 103],
-      [978, 172],
-      [1001, 299],
-      [965, 455],
-      [846, 512],
-      [752, 438],
-      [682, 318],
-      [558, 281],
-      [443, 343],
-      [358, 478],
-      [196, 504],
-      [107, 389],
-      [132, 211],
-      [211, 125],
+      [1056, 64, 69],
+      [1056, 204, 69],
+      [542, 204, 64],
+      [542, 341, 64],
+      [923, 341, 70],
+      [923, 556, 85],
+      [365, 556, 81],
+      [365, 206, 66],
+      [211, 206, 66],
+      [211, 556, 70],
+      [64, 556, 70],
+      [64, 64, 94],
     ],
   ],
   [
     '貨櫃快線',
-    '港灣彎',
+    '進階 · 港灣急彎',
     [
-      [875, 101],
-      [998, 181],
-      [992, 315],
-      [889, 462],
-      [740, 516],
-      [549, 518],
-      [434, 456],
-      [375, 333],
-      [275, 293],
-      [151, 317],
-      [102, 222],
-      [179, 123],
+      [700, 64, 82],
+      [700, 317, 65],
+      [877, 317, 67],
+      [930, 64, 64],
+      [1056, 64, 61],
+      [1056, 556, 81],
+      [723, 556, 95],
+      [554, 386, 67],
+      [319, 386, 72],
+      [319, 556, 70],
+      [64, 556, 76],
+      [64, 322, 66],
+      [244, 238, 74],
+      [244, 64, 69],
     ],
   ],
   [
     '皇家大道',
-    '高速彎',
+    '進階 · 高速蛇行',
     [
-      [871, 133],
-      [982, 247],
-      [969, 385],
-      [835, 482],
-      [685, 460],
-      [562, 412],
-      [431, 463],
-      [274, 508],
-      [136, 431],
-      [112, 268],
-      [204, 152],
+      [904, 64, 108],
+      [1053, 211, 78],
+      [817, 211, 69],
+      [704, 349, 68],
+      [1053, 349, 73],
+      [1053, 556, 86],
+      [809, 556, 114],
+      [563, 284, 92],
+      [292, 556, 101],
+      [65, 556, 90],
+      [65, 400, 75],
+      [345, 198, 57],
+      [65, 198, 60],
+      [65, 64, 61],
     ],
   ],
   [
     '砂石拉力',
-    '複合彎',
+    '高難 · 顛簸路段',
     [
-      [820, 168],
-      [887, 264],
-      [987, 317],
-      [1002, 443],
-      [872, 517],
-      [675, 506],
-      [551, 408],
-      [456, 418],
-      [329, 509],
-      [169, 486],
-      [110, 336],
-      [200, 254],
-      [224, 142],
+      [648, 64, 58],
+      [833, 225, 61],
+      [1056, 225, 72],
+      [1056, 556, 72],
+      [899, 556, 68],
+      [899, 365, 61],
+      [734, 365, 65],
+      [664, 556, 64],
+      [485, 556, 64],
+      [525, 218, 68],
+      [365, 218, 64],
+      [296, 556, 58],
+      [65, 556, 62],
+      [65, 419, 64],
+      [212, 419, 60],
+      [212, 253, 64],
+      [65, 253, 69],
+      [65, 64, 65],
     ],
   ],
   [
     '雪峰環道',
-    '山形彎',
+    '極限 · 山道髮夾彎',
     [
-      [853, 142],
-      [964, 266],
-      [1001, 426],
-      [896, 511],
-      [779, 441],
-      [677, 378],
-      [532, 453],
-      [427, 522],
-      [273, 476],
-      [157, 365],
-      [106, 216],
-      [185, 121],
+      [1053, 64, 58],
+      [1053, 185, 58],
+      [367, 185, 59],
+      [367, 308, 59],
+      [1053, 308, 86],
+      [1053, 556, 61],
+      [921, 556, 59],
+      [921, 430, 56],
+      [562, 430, 65],
+      [364, 556, 76],
+      [65, 556, 60],
+      [65, 427, 60],
+      [224, 427, 60],
+      [224, 64, 64],
     ],
   ],
   [
     '天際賽道',
-    '起伏彎',
+    '極限 · 連環回頭彎',
     [
-      [867, 100],
-      [989, 175],
-      [982, 296],
-      [871, 346],
-      [791, 468],
-      [675, 514],
-      [488, 514],
-      [353, 448],
-      [248, 395],
-      [143, 410],
-      [94, 292],
-      [153, 155],
+      [689, 64, 61],
+      [689, 341, 54],
+      [808, 341, 54],
+      [808, 64, 58],
+      [1055, 64, 57],
+      [1055, 209, 57],
+      [938, 209, 57],
+      [938, 556, 75],
+      [552, 556, 85],
+      [552, 205, 57],
+      [413, 205, 57],
+      [413, 429, 54],
+      [262, 429, 53],
+      [262, 556, 54],
+      [65, 556, 69],
+      [65, 303, 59],
+      [277, 303, 60],
+      [277, 64, 56],
     ],
   ],
 ];
 const wrap = (x, length) => ((x % length) + length) % length;
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 const routes = new Map();
+const heading = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
+const move = (p, a, d) => ({ x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d });
+const distance = (p, q) => Math.hypot(q.x - p.x, q.y - p.y);
+const STRAIGHT_STEP = 28;
 
-// Closed cubic B-spline around each set of course landmarks. Distances below
-// are measured in arc length rather than spline parameters, even at a hairpin.
-function spline(a, b, c, d, t) {
-  return (a + 4 * b + c + t * (3 * (c - a) + t * (3 * (a - 2 * b + c) + t * (-a + 3 * b - 3 * c + d)))) / 6;
+function roundedCorners(s) {
+  const variant = [0, 8, -6, 4][s.layout >> 2];
+  const pts = [[560, 64, 0], ...CIRCUITS[s.map][2]].map(([x, y, r], i) => ({
+    x: (s.layout & 1 ? 1120 - x : x) * TRACK_SCALE,
+    y: (s.layout & 2 ? 620 - y : y) * TRACK_SCALE,
+    radius: i ? Math.max(51, r + (i % 2 ? variant : -variant)) * TRACK_SCALE : 0,
+  }));
+  const corners = pts.map((p, i) => {
+    const prev = pts[wrap(i - 1, pts.length)],
+      next = pts[(i + 1) % pts.length];
+    const a = heading(prev, p),
+      b = heading(p, next),
+      delta = b - a;
+    const sweep = Math.atan2(Math.sin(delta), Math.cos(delta));
+    const tangent = Math.tan(Math.abs(sweep) * 0.5);
+    return { p, a, b, sweep, tangent, trim: p.radius * tangent };
+  });
+  // If two fillets compete for the same straight, reduce the two radii
+  // proportionally. Never allow the exit tangent to overlap the next entry.
+  for (const [i, from] of corners.entries()) {
+    const to = corners[(i + 1) % corners.length];
+    const available = distance(from.p, to.p);
+    if (from.trim + to.trim > available) {
+      const share = available / (from.trim + to.trim);
+      from.trim *= share;
+      to.trim *= share;
+    }
+  }
+  return corners.map(({ p, a, b, sweep, tangent, trim }) => {
+    const entry = move(p, a, -trim),
+      exit = move(p, b, trim);
+    const radius = tangent ? trim / tangent : 0;
+    const normal = a + (Math.sign(sweep) * Math.PI) / 2;
+    return { entry, exit, sweep, radius, center: move(entry, normal, radius), startAngle: normal + Math.PI };
+  });
 }
 export function circuit(s) {
   const key = s.map * 16 + s.layout;
   if (routes.has(key)) return routes.get(key);
-  const bend = [0, 12, -11, 6][s.layout >> 2];
-  const anchors = [
-    [560, 102],
-    [690, 102],
-    ...CIRCUITS[s.map][2].map(([x, y], i) => [
-      x,
-      y > 260 && x > 290 && x < 850 ? y + (i % 2 ? bend : -bend) : y,
-    ]),
-    [332, 102],
-    [445, 102],
-  ];
-  const nodes = [];
-  const at = (i) => anchors[wrap(i, anchors.length)];
-  for (let i = 0; i < anchors.length; i++) {
-    for (let j = 0; j < 14; j++) {
-      let [x, y] = [0, 1].map((k) => spline(at(i - 1)[k], at(i)[k], at(i + 1)[k], at(i + 2)[k], j / 14));
-      if (s.layout & 1) x = 1120 - x;
-      if (s.layout & 2) y = 620 - y;
-      nodes.push({ x: x * TRACK_SCALE, y: y * TRACK_SCALE });
+  const corners = roundedCorners(s);
+  const nodes = [],
+    turns = [];
+  let length = 0;
+  const add = (p) => {
+    const last = nodes.at(-1);
+    if (last) {
+      const len = distance(last, p);
+      if (len < 0.001) return;
+      last.len = len;
+      last.tx = (p.x - last.x) / len;
+      last.ty = (p.y - last.y) / len;
+      length += len;
+    }
+    nodes.push({ ...p, d: length });
+  };
+  add(corners[0].exit);
+  for (let i = 1; i <= corners.length; i++) {
+    const from = corners[i - 1].exit;
+    const { entry, exit, radius, center, startAngle, sweep } = corners[i % corners.length];
+    const span = distance(from, entry),
+      a = heading(from, entry);
+    const count = Math.ceil(span / STRAIGHT_STEP);
+    for (let j = 1; j < count; j++) add(move(from, a, (span * j) / count));
+    add(entry);
+    if (!radius) continue;
+    const d = length;
+    const steps = Math.ceil((Math.abs(sweep) * radius) / 18);
+    for (let j = 1; j < steps; j++) add(move(center, startAngle + (sweep * j) / steps, radius));
+    add(exit);
+    turns.push({ d, end: length, sweep, radius });
+  }
+  nodes.pop(); // closing duplicate at the finish line
+  // Two tight corners going in the same direction form one hairpin.
+  // Use their actual arc distances for both the approaching sign and assist.
+  const signs = [];
+  for (let i = 0; i < turns.length; i++) {
+    const first = turns[i],
+      next = turns[i + 1];
+    const hairpin = next && next.d - first.end < 200 && Math.abs(first.sweep + next.sweep) > 2.52;
+    const angle = Math.abs(first.sweep);
+    if (!hairpin && angle < 0.85) continue;
+    const hard = hairpin || first.radius < 265 || angle > 1.78;
+    const right = first.sweep > 0;
+    const label = (right ? '右' : '左') + (hairpin ? '髮夾彎' : hard ? '急彎' : '彎');
+    signs.push({ d: first.d, end: hairpin ? next.end : first.end, label, right, hard, hairpin: !!hairpin });
+    if (hairpin) i++;
+  }
+  // Mark long straights as washboard gravel in the construction rally.
+  const bumps = [];
+  if (s.map === 5) {
+    for (let i = 1; i < turns.length; i++) {
+      const end = turns[i - 1].end,
+        span = turns[i].d - end;
+      if (span > 435) bumps.push({ d: end + (span - 236) / 2, len: 236 });
     }
   }
-  let length = 0;
-  for (const [i, p] of nodes.entries()) {
-    const q = nodes[(i + 1) % nodes.length];
-    p.d = length;
-    p.len = Math.hypot(q.x - p.x, q.y - p.y);
-    p.tx = (q.x - p.x) / p.len;
-    p.ty = (q.y - p.y) / p.len;
-    length += p.len;
-  }
-  const road = { nodes, length };
+  const road = { nodes, length, turns, signs, bumps };
   routes.set(key, road);
   return road;
 }
-export function roadPoint(road, d, lane = 0) {
-  const { nodes, length } = road;
-  const along = wrap(d, length);
+function segmentAt(nodes, along) {
   let lo = 0,
     hi = nodes.length;
   while (hi - lo > 1) {
@@ -212,7 +289,12 @@ export function roadPoint(road, d, lane = 0) {
     if (nodes[mid].d <= along) lo = mid;
     else hi = mid;
   }
-  const p = nodes[lo],
+  return lo;
+}
+export function roadPoint(road, d, lane = 0) {
+  const { nodes, length } = road;
+  const along = wrap(d, length);
+  const p = nodes[segmentAt(nodes, along)],
     delta = along - p.d;
   return {
     x: p.x + delta * p.tx - lane * p.ty,
@@ -228,9 +310,15 @@ export function project(road, car) {
   let best = Infinity,
     nearest;
   const hint = car.progress;
-  for (const p of nodes) {
-    const base = p.d + Math.round((hint - p.d) / length) * length;
-    if (Math.abs(base - hint) > 320) continue;
+  // Only visit nearby segments, even on a long switchback course. The
+  // modular index handles both forward and reverse crossings of the seam.
+  const low = hint - 320;
+  const first = segmentAt(nodes, wrap(low, length));
+  let base = low - wrap(low, length) + nodes[first].d;
+  for (let i = first; base <= hint + 320; i++) {
+    const p = nodes[i % nodes.length];
+    const start = base;
+    base += p.len;
     const dx = car.x - p.x,
       dy = car.y - p.y;
     const step = clamp(dx * p.tx + dy * p.ty, 0, p.len);
@@ -239,9 +327,24 @@ export function project(road, car) {
       d2 = x * x + y * y;
     if (d2 >= best) continue;
     best = d2;
-    nearest = { d: base + step, offset: x * -p.ty + y * p.tx, tx: p.tx, ty: p.ty };
+    nearest = { d: start + step, offset: x * -p.ty + y * p.tx, tx: p.tx, ty: p.ty };
   }
   return nearest;
+}
+
+export function onGravel(road, progress) {
+  if (!road.bumps.length) return false;
+  const d = wrap(progress, road.length);
+  return road.bumps.some((b) => d >= b.d && d < b.d + b.len);
+}
+export function approaching(road, progress, speed) {
+  const lead = clamp(speed * 1.45, 280, 625);
+  const d = wrap(progress, road.length);
+  for (const bend of road.signs) {
+    const ahead = wrap(bend.d - d, road.length);
+    if (ahead <= lead || (d >= bend.d && d < bend.d + Math.min(150, (bend.end - bend.d) * 0.55))) return bend;
+  }
+  return null;
 }
 
 export function raceStarts(s) {
@@ -264,7 +367,7 @@ export function placeOnRoad(s, c) {
       )
     )
       continue;
-    Object.assign(c, p, { vx: 0, vy: 0, slip: 0, reset: 3, stuck: 0, wrong: false });
+    Object.assign(c, p, { vx: 0, vy: 0, slip: 0, power: 0, reset: 3, stuck: 0, wrong: false });
     return;
   }
 }
@@ -352,18 +455,22 @@ export function pilot(s, c, index, dt, vehicle) {
   const err = Math.atan2(ahead.y - c.y, ahead.x - c.x) - c.a;
   const yaw = Math.atan2(Math.sin(err), Math.cos(err));
   const straight = Math.abs(yaw) < 0.3 && bend < 0.21;
-  const target = clamp(276 + (vehicle.speed - 207) * 0.31 - 110 * bend - 58 * Math.abs(yaw), 115, 300);
+  const target = clamp(259 + (vehicle.speed - 207) * 0.12 - 90 * bend - 50 * Math.abs(yaw), 132, 290);
   c.stuck = speed < 34 ? c.stuck + dt : 0;
   if (c.stuck > 1.7) placeOnRoad(s, c);
   let use = straight;
-  if (['siren', 'shove', 'shield', 'camp'].includes(vehicle.skill)) use = near;
+  if (['siren', 'shove', 'shield', 'camp', 'spin'].includes(vehicle.skill)) use = near;
   if (['splash', 'smoke', 'harvest'].includes(vehicle.skill)) use = chased;
   if (['brake', 'glue', 'pivot'].includes(vehicle.skill)) use = bend > 0.14;
+  if (vehicle.skill === 'kick')
+    use = straight && gap < 135 && Math.abs(lane - current) > 42 && Math.abs(current) < 48;
   const boost =
-    c.power && straight && ['turbo', 'surge', 'ram', 'dash', 'heavy', 'reverse'].includes(vehicle.skill);
+    c.power &&
+    straight &&
+    ['turbo', 'surge', 'ram', 'dash', 'heavy', 'reverse', 'pedal', 'bargain'].includes(vehicle.skill);
   return {
     turn: clamp(yaw * 2.25, -1, 1),
-    gas: boost || speed < target,
+    gas: speed < target + (boost ? 45 : 0),
     brake: speed > target + 44,
     skill: !c.cool && s.game.time > 1.3 + index * 0.17 && use,
   };

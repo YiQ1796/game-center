@@ -20,7 +20,7 @@ const expected = new Map([
   ['stack-battle', 'https://yiq1796.github.io/game-center/stack-battle/'],
   ['orchard-survival', 'https://yiq1796.github.io/game-center/orchard-survival/'],
   ['knowledge-arena', 'https://yiq1796.github.io/game-center/knowledge-arena/?v=140'],
-  ['parking-party', 'https://yiq1796.github.io/game-center/parking-party/?v=013'],
+  ['parking-party', 'https://yiq1796.github.io/game-center/parking-party/?v=014'],
   ['banana-color', 'https://yiq1796.github.io/game-center/banana-color/?v=106'],
 ]);
 assert.equal(games.length, expected.size, 'Expected one card per game');
@@ -66,7 +66,7 @@ for (const game of games) {
     assert.equal(game.status, 'beta');
     assert.equal(game.image, 'assets/parking-party-sanmao-cover-v1.webp');
     assert.ok(existsSync(resolve(root,game.image)));
-    assert.match(read('parking-party/index.html'), /PP-0\.1\.3/);
+    assert.match(read('parking-party/index.html'), /PP-0\.1\.4/);
     execFileSync(process.execPath, ['--test',resolve(root,'parking-party/core.test.mjs')], {cwd:root,stdio:'inherit'});
   } else if (game.id === 'banana-color') {
     assert.equal(game.status, 'beta');
